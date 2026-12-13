@@ -75,9 +75,18 @@ public class TrackingService {
     }
 
     @Transactional(readOnly = true)
-    public List<DriverLocationResponse> history(String shipmentNumber) {
+    public List<DriverLocationResponse> history(Authentication authentication,
+                                                String shipmentNumber) {
+        User user = currentUser(authentication);
         Shipment shipment = shipmentRepository.findByShipmentNumber(shipmentNumber)
+                .filter(found -> found.getCompany().getId().equals(user.getCompany().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
+        if (user.getRole() == Role.DRIVER
+                && (user.getDriver() == null || !user.getDriver().isActive()
+                || shipment.getAssignedDriver() == null
+                || !user.getDriver().getId().equals(shipment.getAssignedDriver().getId()))) {
+            throw new AccessDeniedException("Shipment is not assigned to this driver");
+        }
         return locationRepository.findTop100ByShipmentOrderByRecordedAtDescIdDesc(shipment)
                 .stream().map(DriverLocationResponse::from).toList();
     }

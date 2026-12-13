@@ -11,6 +11,13 @@ import java.util.stream.Collectors;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.customer.dto.request.CreateConcernRequest;
 import com.manzilflow.customer.dto.request.UpdateConcernRequest;
+import com.manzilflow.customer.dto.response.ConcernAttachmentResponse;
+import com.manzilflow.customer.entity.CustomerConcernAttachment;
+import com.manzilflow.customer.repository.CustomerConcernAttachmentRepository;
+import com.manzilflow.document.service.DocumentFileValidator;
+import com.manzilflow.document.service.LocalDocumentStorage;
+import org.springframework.core.io.Resource;
+import org.springframework.web.multipart.MultipartFile;
 import com.manzilflow.customer.dto.response.ConcernResponse;
 import com.manzilflow.customer.dto.response.ConcernTimelineEntry;
 import com.manzilflow.customer.entity.ConcernHistoryActorType;
@@ -37,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CustomerConcernService {
+    private static final int MAX_ATTACHMENTS_PER_SIDE = 5;
     private final CustomerConcernRepository concernRepository;
     private final CustomerConcernHistoryRepository historyRepository;
     private final CustomerRepository customerRepository;
@@ -45,6 +53,9 @@ public class CustomerConcernService {
     private final CustomerAccountService customerAccountService;
     private final ApplicationEventPublisher eventPublisher;
     private final InAppNotificationService inAppNotificationService;
+    private final CustomerConcernAttachmentRepository attachmentRepository;
+    private final DocumentFileValidator fileValidator;
+    private final LocalDocumentStorage storage;
 
     public CustomerConcernService(CustomerConcernRepository concernRepository,
                                   CustomerConcernHistoryRepository historyRepository,
@@ -53,7 +64,10 @@ public class CustomerConcernService {
                                   UserRepository userRepository,
                                   CustomerAccountService customerAccountService,
                                   ApplicationEventPublisher eventPublisher,
-                                  InAppNotificationService inAppNotificationService) {
+                                  InAppNotificationService inAppNotificationService,
+                                  CustomerConcernAttachmentRepository attachmentRepository,
+                                  DocumentFileValidator fileValidator,
+                                  LocalDocumentStorage storage) {
         this.concernRepository = concernRepository;
         this.historyRepository = historyRepository;
         this.customerRepository = customerRepository;
@@ -62,6 +76,9 @@ public class CustomerConcernService {
         this.customerAccountService = customerAccountService;
         this.eventPublisher = eventPublisher;
         this.inAppNotificationService = inAppNotificationService;
+        this.attachmentRepository = attachmentRepository;
+        this.fileValidator = fileValidator;
+        this.storage = storage;
     }
 
     @Transactional
@@ -176,7 +193,7 @@ public class CustomerConcernService {
         if (!statusChanged && !responseChanged && !assigneeChanged) {
             return response(concern);
         }
-        concern.setUpdatedBy(actor);
+        concern.setUpdatedByUser(actor);
         concern.setUpdatedAt(now);
         concern = concernRepository.save(concern);
         String message = responseChanged
@@ -191,11 +208,103 @@ public class CustomerConcernService {
         return response(concern);
     }
 
+    @Transactional
+    public ConcernAttachmentResponse addCustomerAttachment(Authentication authentication,
+                                                           Long concernId, MultipartFile file) {
+        Customer customer = customerAccountService.currentCustomer(authentication);
+        CustomerConcern concern = concernRepository.findByIdAndCustomer(concernId, customer)
+                .orElseThrow(() -> new ResourceNotFoundException("Concern not found"));
+        ConcernAttachmentResponse saved =
+                addAttachment(concern, ConcernHistoryActorType.CUSTOMER, file);
+        inAppNotificationService.notifyCompanyStaff(concern.getShipment().getCompany(),
+                "New concern attachment",
+                "A customer attached a file to a concern for shipment "
+                        + concern.getShipment().getShipmentNumber() + ".",
+                "CONCERN", concern.getId());
+        return saved;
+    }
+
+    @Transactional
+    public ConcernAttachmentResponse addCompanyAttachment(Authentication authentication,
+                                                          Long concernId, MultipartFile file) {
+        User actor = companyUser(authentication);
+        CustomerConcern concern = concernRepository
+                .findByIdAndShipment_Company(concernId, actor.getCompany())
+                .orElseThrow(() -> new ResourceNotFoundException("Concern not found"));
+        ConcernAttachmentResponse saved =
+                addAttachment(concern, ConcernHistoryActorType.COMPANY, file);
+        eventPublisher.publishEvent(new NotificationRequestedEvent(
+                "customer-concern-" + concern.getId() + "-" + UUID.randomUUID(),
+                concern.getCustomer().getEmail(), concern.getCustomer().getPhoneNumber(),
+                "Shipment concern updated", "A file was added to your shipment concern.",
+                "CONCERN", concern.getId()));
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public AttachmentDownload customerAttachment(Authentication authentication,
+                                                 Long concernId, Long attachmentId) {
+        Customer customer = customerAccountService.currentCustomer(authentication);
+        CustomerConcern concern = concernRepository.findByIdAndCustomer(concernId, customer)
+                .orElseThrow(() -> new ResourceNotFoundException("Concern not found"));
+        return download(concern, attachmentId);
+    }
+
+    @Transactional(readOnly = true)
+    public AttachmentDownload companyAttachment(Authentication authentication,
+                                                Long concernId, Long attachmentId) {
+        User actor = companyUser(authentication);
+        CustomerConcern concern = concernRepository
+                .findByIdAndShipment_Company(concernId, actor.getCompany())
+                .orElseThrow(() -> new ResourceNotFoundException("Concern not found"));
+        return download(concern, attachmentId);
+    }
+
+    private ConcernAttachmentResponse addAttachment(CustomerConcern concern,
+                                                    ConcernHistoryActorType uploader,
+                                                    MultipartFile file) {
+        if (concern.getStatus() == ConcernStatus.CLOSED) {
+            throw new IllegalArgumentException("Files cannot be added to a closed concern");
+        }
+        if (attachmentRepository.countByConcernAndUploadedByType(concern, uploader)
+                >= MAX_ATTACHMENTS_PER_SIDE) {
+            throw new IllegalArgumentException(
+                    "A concern can hold at most " + MAX_ATTACHMENTS_PER_SIDE + " files per side");
+        }
+        var validated = fileValidator.validate(file);
+        CustomerConcernAttachment attachment = new CustomerConcernAttachment();
+        attachment.setConcern(concern);
+        attachment.setUploadedByType(uploader);
+        attachment.setOriginalFileName(validated.originalFileName());
+        attachment.setContentType(validated.contentType());
+        attachment.setFileSize(validated.content().length);
+        attachment.setStorageFileName(storage.store(concern.getShipment().getCompany().getId(),
+                validated.extension(), validated.content()));
+        return ConcernAttachmentResponse.from(attachmentRepository.save(attachment));
+    }
+
+    private AttachmentDownload download(CustomerConcern concern, Long attachmentId) {
+        CustomerConcernAttachment attachment = attachmentRepository
+                .findByIdAndConcern(attachmentId, concern)
+                .orElseThrow(() -> new ResourceNotFoundException("Attachment not found"));
+        return new AttachmentDownload(
+                storage.load(concern.getShipment().getCompany().getId(),
+                        attachment.getStorageFileName()),
+                attachment.getOriginalFileName(), attachment.getContentType(),
+                attachment.getFileSize());
+    }
+
+    public record AttachmentDownload(Resource resource, String fileName,
+                                     String contentType, long size) {}
+
     private ConcernResponse response(CustomerConcern concern) {
         List<ConcernTimelineEntry> timeline = historyRepository
                 .findAllByConcern_IdInOrderByOccurredAtAscIdAsc(List.of(concern.getId()))
                 .stream().map(ConcernTimelineEntry::from).toList();
-        return ConcernResponse.from(concern, timeline);
+        List<ConcernAttachmentResponse> attachments = attachmentRepository
+                .findAllByConcern_IdInOrderByCreatedAtAscIdAsc(List.of(concern.getId()))
+                .stream().map(ConcernAttachmentResponse::from).toList();
+        return ConcernResponse.from(concern, timeline, attachments);
     }
 
     private List<ConcernResponse> responses(List<CustomerConcern> concerns) {
@@ -209,9 +318,16 @@ public class CustomerConcernService {
                 .collect(Collectors.groupingBy(
                         event -> event.getConcern().getId(),
                         Collectors.mapping(ConcernTimelineEntry::from, Collectors.toList())));
+        Map<Long, List<ConcernAttachmentResponse>> attachmentsByConcern = attachmentRepository
+                .findAllByConcern_IdInOrderByCreatedAtAscIdAsc(concernIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        attachment -> attachment.getConcern().getId(),
+                        Collectors.mapping(ConcernAttachmentResponse::from, Collectors.toList())));
         return concerns.stream()
                 .map(concern -> ConcernResponse.from(concern,
-                        timelineByConcern.getOrDefault(concern.getId(), List.of())))
+                        timelineByConcern.getOrDefault(concern.getId(), List.of()),
+                        attachmentsByConcern.getOrDefault(concern.getId(), List.of())))
                 .toList();
     }
 

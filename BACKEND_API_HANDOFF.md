@@ -39,7 +39,6 @@ Public endpoints:
 - `POST /api/v1/auth/verify-login`
 - `GET /api/v1/health`
 - `GET /api/v1/tracking/{shipmentNumber}`
-- `GET /api/v1/tracking/{shipmentNumber}/locations`
 
 Registration creates a company and its first `COMPANY_ADMIN`. Registration
 returns an `accessToken`; login requires a password followed by an email OTP.
@@ -187,7 +186,8 @@ than zero. Create/update use the same fields except `id` and `active`.
 - Update status: `PATCH /api/v1/shipments/{id}/status`
 - Public tracking: `GET /api/v1/tracking/{shipmentNumber}` (no login)
 - Driver location update: `POST /api/v1/tracking/locations` (`DRIVER`)
-- Location history: `GET /api/v1/tracking/{shipmentNumber}/locations` (no login)
+- Location history: `GET /api/v1/tracking/{shipmentNumber}/locations`
+  (`COMPANY_ADMIN`, `DISPATCHER` of the owning company, or the assigned `DRIVER`)
 - Customer-owned tracking: `GET /api/v1/customer/shipments/{id}/tracking`
   (`CUSTOMER`)
 - Assignment history: `GET /api/v1/shipments/{id}/assignment-history`
@@ -272,9 +272,10 @@ Admins/dispatchers can cancel non-terminal shipments. Drivers can update only
 their assigned shipment and cannot cancel it.
 
 Public tracking returns `shipmentNumber`, `currentStatus`, `pickupLocation`,
-`deliveryLocation`, a status timeline, latest driver location/ETA, and up to 100
-location history points. It does not expose customer contact details or internal
-remarks. Location history is returned newest-first.
+`deliveryLocation`, and a status timeline. On this public route `latestLocation`
+is always `null` and `locationHistory` is always empty. It does not expose
+customer contact details, internal remarks, or driver positions. The
+authenticated location routes return up to 100 points, newest first.
 
 Driver location updates require a linked active driver with an active shipment
 assignment. Body:
@@ -295,7 +296,7 @@ pickup/delivery addresses, assignment details, delayed flag, and each shipment's
 latest known driver coordinates and ETA (`null` until the driver reports a
 location). The customer-owned tracking endpoint returns the same timeline and
 location data while enforcing shipment ownership; public tracking by shipment
-number remains available without exposing receiver contact details.
+number remains available for status only.
 
 The map endpoint is polled rather than WebSocket-based. The frontend can poll it
 every 10-30 seconds, plot latest coordinates, and use `recordedAt` to indicate
@@ -417,7 +418,9 @@ amount/tax/total, paid amount, balance due, payment status, and creation time.
 
 Admin metrics: `totalShipments`, `activeShipments`, `deliveredShipments`,
 `cancelledShipments`, `totalDrivers`, `totalVehicles`, `totalRevenue`,
-`pendingPaymentAmount`, `pendingPaymentCount`.
+`pendingPaymentAmount`, `pendingPaymentCount`. `pendingPaymentAmount` is the
+outstanding balance (invoice totals minus recorded payments) of pending,
+partially paid, and overdue invoices.
 
 Dispatcher metrics: `todaysShipments`, `assignedShipments`,
 `inTransitShipments`, `delayedDeliveries`. “Today” and delay calculation use
@@ -552,6 +555,13 @@ Use reusable API/client and form components. Include loading, empty, validation,
 and server-error states. Keep API responses in typed models; do not duplicate
 backend authorization or status rules as the sole enforcement.
 
+## Deployment
+
+`Dockerfile` builds the service and runs it with the `prod` profile.
+`render.yaml` defines the Render service, including a persistent disk for
+uploaded files; set the unsynced variables in the Render dashboard.
+`DATABASE_URL` must be a JDBC URL.
+
 ## Error behavior and implementation notes
 
 - `400`: invalid input or business rule violation; common response is
@@ -660,11 +670,12 @@ for staff login and Twilio for customer login in non-local environments.
 
 Delivery verification is atomic with the shipment status update. Marking a
 shipment `DELIVERED` through `PATCH /api/v1/shipments/{id}/status` requires
-`deliveryOtp` and at least one uploaded `DELIVERY_PROOF` document. Direct
+`deliveryOtp`, at least one uploaded `DELIVERY_PROOF` document, and at least one
+uploaded `SIGNATURE` document (the customer's signature). Direct
 `IN_TRANSIT` to `DELIVERED` transitions are not allowed. If verification or
 SMS delivery cannot be used, a `COMPANY_ADMIN` can use
 `POST /api/v1/shipments/{id}/delivery-exceptions` with a required `reason`;
-this audited exception also requires delivery proof.
+this audited exception requires delivery proof but not a signature.
 
 Customer concern routes:
 
@@ -682,7 +693,22 @@ concern is updated. All concern responses now include a chronological `timeline`
 with creation, status changes, company responses, and assignments. Timeline
 entries provide `eventType`, `actorType`, `oldStatus`, `newStatus`, `message`,
 and `occurredAt`; company response text is retained for each reply rather than
-only returning the latest response. Concern attachments are not supported yet.
+only returning the latest response.
+
+Concern attachments (JPG/JPEG, PNG, or PDF, up to 10 MB, `multipart/form-data`
+field `file`, at most five per concern for each side, not allowed once `CLOSED`):
+
+- Customer upload: `POST /api/v1/customer/concerns/{id}/attachments`
+- Customer download:
+  `GET /api/v1/customer/concerns/{id}/attachments/{attachmentId}/download`
+- Company upload: `POST /api/v1/concerns/{id}/attachments`
+  (`COMPANY_ADMIN`, `DISPATCHER`)
+- Company download:
+  `GET /api/v1/concerns/{id}/attachments/{attachmentId}/download`
+  (`COMPANY_ADMIN`, `DISPATCHER`)
+
+Concern responses include `attachments` with `id`, `originalFileName`,
+`contentType`, `fileSize`, `uploadedByType`, and `uploadedAt`.
 
 Flyway migration V14 adds these tables and nullable shipment-customer links;
 it does not drop or rewrite existing users, shipments, or other application

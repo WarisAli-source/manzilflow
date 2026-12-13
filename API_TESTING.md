@@ -388,7 +388,9 @@ only shipments assigned to their linked profile and cannot cancel shipments.
 }
 ```
 
-Each successful status change is added to the shipment timeline.
+`DELIVERED` also requires `deliveryOtp`, an uploaded `DELIVERY_PROOF` document,
+and an uploaded `SIGNATURE` document. Each successful status change is added to
+the shipment timeline.
 
 ### Publicly track a shipment
 
@@ -451,7 +453,7 @@ Dashboard endpoints are company-scoped and require a Bearer token.
 **GET** `/api/v1/dashboard/admin`
 
 Requires `COMPANY_ADMIN`. Revenue is the sum of invoices; pending payment amount
-includes invoices with `PENDING` or `OVERDUE` status.
+is the unpaid balance of `PENDING`, `PARTIALLY_PAID`, and `OVERDUE` invoices.
 
 ### Dispatcher metrics
 
@@ -531,9 +533,10 @@ Requires a driver Bearer token and an active shipment assigned to that driver.
 }
 ```
 
-Public `GET /api/v1/tracking/{shipmentNumber}` returns the latest location and
-up to 100 newest-first location history points. The complete bounded history
-is also available at `GET /api/v1/tracking/{shipmentNumber}/locations`.
+Public `GET /api/v1/tracking/{shipmentNumber}` returns status and timeline only,
+never driver positions. Up to 100 newest-first points are available at
+`GET /api/v1/tracking/{shipmentNumber}/locations` with a company admin,
+dispatcher, or assigned driver token.
 
 ### Check driver and vehicle availability
 
@@ -545,9 +548,10 @@ requests reject assets with active conflicting assignments or expired documents.
 
 ## Proof of delivery, payments, and audit history
 
-After marking the shipment `DELIVERED`, upload its `DELIVERY_PROOF` document
-using `POST /api/v1/shipments/{shipmentId}/documents`. Optionally upload a
-`SIGNATURE` document as well. Then record the proof metadata:
+Before marking the shipment `DELIVERED`, upload its `DELIVERY_PROOF` and
+`SIGNATURE` documents using
+`POST /api/v1/shipments/{shipmentId}/documents`. After delivery, record the
+proof metadata:
 
 **POST** `/api/v1/shipments/{shipmentId}/proof-of-delivery`
 

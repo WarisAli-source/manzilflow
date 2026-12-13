@@ -1,6 +1,6 @@
 package com.manzilflow.customer.entity;
 
-import java.time.Instant;
+import com.manzilflow.common.entity.AuditableEntity;
 
 import com.manzilflow.shipment.entity.Shipment;
 import com.manzilflow.user.entity.User;
@@ -12,7 +12,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "shipment_delivery_exceptions")
-public class ShipmentDeliveryException {
+public class ShipmentDeliveryException extends AuditableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -27,7 +27,4 @@ public class ShipmentDeliveryException {
 
     @Column(nullable = false, length = 1000)
     private String reason;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
 }

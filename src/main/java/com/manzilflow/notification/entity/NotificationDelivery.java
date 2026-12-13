@@ -1,6 +1,6 @@
 package com.manzilflow.notification.entity;
 
-import java.time.Instant;
+import com.manzilflow.common.entity.AuditableEntity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +19,7 @@ import lombok.Setter;
         @UniqueConstraint(name = "uk_notification_event_channel",
                 columnNames = {"event_key", "channel"})
 })
-public class NotificationDelivery {
+public class NotificationDelivery extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,7 +48,4 @@ public class NotificationDelivery {
 
     @Column(name = "last_error", length = 1000)
     private String lastError;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
 }

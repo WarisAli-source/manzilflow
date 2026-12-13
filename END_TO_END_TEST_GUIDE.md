@@ -445,6 +445,15 @@ curl -X POST http://localhost:8080/api/v1/shipments/1/documents \
   -F 'file=@/path/to/delivery-proof.jpg'
 ```
 
+Upload the customer's signature the same way:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/shipments/1/documents \
+  -H 'Authorization: Bearer <DRIVER_TOKEN>' \
+  -F 'documentType=SIGNATURE' \
+  -F 'file=@/path/to/signature.png'
+```
+
 Then confirm delivery:
 
 ```bash
@@ -458,8 +467,8 @@ curl -X PATCH http://localhost:8080/api/v1/shipments/1/status \
   }'
 ```
 
-Delivery is rejected without both a valid OTP and at least one
-`DELIVERY_PROOF` document. OTPs expire after six hours, are single-use, and
+Delivery is rejected without a valid OTP, a `DELIVERY_PROOF` document, and a
+`SIGNATURE` document. OTPs expire after six hours, are single-use, and
 have attempt and resend limits. Public tracking must never show the OTP:
 
 ```bash

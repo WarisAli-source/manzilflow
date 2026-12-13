@@ -31,6 +31,13 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             @Param("company") Company company,
             @Param("statuses") Collection<PaymentStatus> statuses);
 
+    @Query("select coalesce(sum(payment.amount), 0) from InvoicePayment payment "
+            + "where payment.invoice.company = :company "
+            + "and payment.invoice.paymentStatus in :statuses")
+    BigDecimal sumPaymentsByCompanyAndPaymentStatusIn(
+            @Param("company") Company company,
+            @Param("statuses") Collection<PaymentStatus> statuses);
+
     long countByCompanyAndPaymentStatusIn(Company company,
                                           Collection<PaymentStatus> statuses);
 

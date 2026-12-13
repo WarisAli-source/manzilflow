@@ -67,7 +67,9 @@ public class DashboardService {
                 vehicleRepository.countByCompanyAndActiveTrue(company),
                 invoiceRepository.sumTotalAmountByCompany(company),
                 invoiceRepository.sumTotalAmountByCompanyAndPaymentStatusIn(
-                        company, pendingStatuses),
+                        company, pendingStatuses)
+                        .subtract(invoiceRepository.sumPaymentsByCompanyAndPaymentStatusIn(
+                                company, pendingStatuses)),
                 invoiceRepository.countByCompanyAndPaymentStatusIn(company, pendingStatuses)
         );
     }

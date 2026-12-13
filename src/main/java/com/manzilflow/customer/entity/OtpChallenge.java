@@ -1,5 +1,6 @@
 package com.manzilflow.customer.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.shipment.entity.Shipment;
@@ -12,7 +13,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "otp_challenges")
-public class OtpChallenge {
+public class OtpChallenge extends AuditableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -71,7 +72,4 @@ public class OtpChallenge {
 
     @Column(name = "invalidated_at")
     private Instant invalidatedAt;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
 }

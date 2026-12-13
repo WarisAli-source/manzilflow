@@ -1,5 +1,6 @@
 package com.manzilflow.invoice.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.user.entity.User;
@@ -19,7 +20,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "invoice_audit_history")
-public class InvoiceAuditHistory {
+public class InvoiceAuditHistory extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

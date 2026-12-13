@@ -1,5 +1,6 @@
 package com.manzilflow.shipment.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -21,7 +22,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "driver_locations")
-public class DriverLocation {
+public class DriverLocation extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

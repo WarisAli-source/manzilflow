@@ -1,5 +1,6 @@
 package com.manzilflow.notification.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.customer.entity.Customer;
@@ -20,7 +21,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "in_app_notifications")
-public class InAppNotification {
+public class InAppNotification extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -45,9 +46,6 @@ public class InAppNotification {
 
     @Column(name = "related_id")
     private Long relatedId;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
 
     @Column(name = "read_at")
     private Instant readAt;

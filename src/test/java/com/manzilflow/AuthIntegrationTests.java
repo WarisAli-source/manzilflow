@@ -123,7 +123,8 @@ class AuthIntegrationTests {
                                   "password": "password123"
                                 }
                                 """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty());
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty());
     }
 }

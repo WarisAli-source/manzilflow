@@ -1,5 +1,6 @@
 package com.manzilflow.shipment.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -21,7 +22,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "shipment_status_history")
-public class ShipmentStatusHistory {
+public class ShipmentStatusHistory extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

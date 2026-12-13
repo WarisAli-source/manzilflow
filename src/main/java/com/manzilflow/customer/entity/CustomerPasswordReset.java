@@ -1,5 +1,6 @@
 package com.manzilflow.customer.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import jakarta.persistence.*;
@@ -10,7 +11,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "customer_password_resets")
-public class CustomerPasswordReset {
+public class CustomerPasswordReset extends AuditableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -27,7 +28,4 @@ public class CustomerPasswordReset {
 
     @Column(name = "used_at")
     private Instant usedAt;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
 }
