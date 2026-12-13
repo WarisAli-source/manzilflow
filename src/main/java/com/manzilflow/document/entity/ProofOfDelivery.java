@@ -1,5 +1,6 @@
 package com.manzilflow.document.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -22,7 +23,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "proof_of_delivery")
-public class ProofOfDelivery {
+public class ProofOfDelivery extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

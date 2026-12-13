@@ -1,5 +1,6 @@
 package com.manzilflow.customer.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.shipment.entity.Shipment;
@@ -12,7 +13,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "customer_concerns")
-public class CustomerConcern {
+public class CustomerConcern extends AuditableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -45,14 +46,8 @@ public class CustomerConcern {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "updated_by_user_id")
-    private User updatedBy;
+    private User updatedByUser;
 
     @Column(name = "responded_at")
     private Instant respondedAt;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
 }

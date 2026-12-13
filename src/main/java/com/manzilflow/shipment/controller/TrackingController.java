@@ -36,9 +36,11 @@ public class TrackingController {
     }
 
     @GetMapping("/{shipmentNumber}/locations")
+    @PreAuthorize("hasAnyRole('COMPANY_ADMIN','DISPATCHER','DRIVER')")
     public ResponseEntity<java.util.List<DriverLocationResponse>> locationHistory(
+            Authentication authentication,
             @PathVariable String shipmentNumber) {
-        return ResponseEntity.ok(trackingService.history(shipmentNumber));
+        return ResponseEntity.ok(trackingService.history(authentication, shipmentNumber));
     }
 
     @PostMapping("/locations")

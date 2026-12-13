@@ -1,5 +1,6 @@
 package com.manzilflow.customer.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.shipment.entity.Shipment;
@@ -12,7 +13,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "shipment_delivery_otp_audit")
-public class ShipmentDeliveryOtpAudit {
+public class ShipmentDeliveryOtpAudit extends AuditableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

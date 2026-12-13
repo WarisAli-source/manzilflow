@@ -1,5 +1,6 @@
 package com.manzilflow.shipment.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.driver.entity.Driver;
@@ -21,7 +22,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "shipment_assignment_history")
-public class ShipmentAssignmentHistory {
+public class ShipmentAssignmentHistory extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,5 +1,6 @@
 package com.manzilflow.customer.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import com.manzilflow.shipment.entity.Shipment;
@@ -12,7 +13,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "customer_shipment_invitations")
-public class CustomerShipmentInvitation {
+public class CustomerShipmentInvitation extends AuditableEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,7 +37,4 @@ public class CustomerShipmentInvitation {
 
     @Column(name = "revoked_at")
     private Instant revokedAt;
-
-    @Column(name = "created_at", nullable = false)
-    private Instant createdAt;
 }

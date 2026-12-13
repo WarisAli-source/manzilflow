@@ -11,7 +11,6 @@ import com.manzilflow.shipment.entity.Shipment;
 import com.manzilflow.shipment.entity.ShipmentStatus;
 import com.manzilflow.shipment.entity.ShipmentStatusHistory;
 import com.manzilflow.shipment.entity.ShipmentAssignmentHistory;
-import com.manzilflow.shipment.repository.DriverLocationRepository;
 import com.manzilflow.shipment.repository.ShipmentRepository;
 import com.manzilflow.shipment.repository.ShipmentStatusHistoryRepository;
 import com.manzilflow.shipment.repository.ShipmentAssignmentHistoryRepository;
@@ -76,7 +75,6 @@ public class ShipmentService {
     private final ShipmentRepository shipmentRepository;
     private final ShipmentStatusHistoryRepository historyRepository;
     private final ShipmentAssignmentHistoryRepository assignmentHistoryRepository;
-    private final DriverLocationRepository locationRepository;
     private final DriverRepository driverRepository;
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
@@ -91,7 +89,6 @@ public class ShipmentService {
     public ShipmentService(ShipmentRepository shipmentRepository,
                            ShipmentStatusHistoryRepository historyRepository,
                            ShipmentAssignmentHistoryRepository assignmentHistoryRepository,
-                           DriverLocationRepository locationRepository,
                            DriverRepository driverRepository,
                            VehicleRepository vehicleRepository,
                            UserRepository userRepository,
@@ -105,7 +102,6 @@ public class ShipmentService {
         this.shipmentRepository = shipmentRepository;
         this.historyRepository = historyRepository;
         this.assignmentHistoryRepository = assignmentHistoryRepository;
-        this.locationRepository = locationRepository;
         this.driverRepository = driverRepository;
         this.vehicleRepository = vehicleRepository;
         this.userRepository = userRepository;
@@ -313,6 +309,7 @@ public class ShipmentService {
         }
         if (request.status() == ShipmentStatus.DELIVERED) {
             requireDeliveryProof(shipment);
+            requireCustomerSignature(shipment);
             deliveryOtpService.verifyForDelivery(shipment, request.deliveryOtp(), user);
         } else if (shipment.getStatus() == ShipmentStatus.OUT_FOR_DELIVERY) {
             deliveryOtpService.invalidateForStatusChange(
@@ -370,6 +367,13 @@ public class ShipmentService {
         return toResponse(shipment);
     }
 
+    private void requireCustomerSignature(Shipment shipment) {
+        if (!documentRepository.existsByShipmentAndDocumentType(
+                shipment, DocumentType.SIGNATURE)) {
+            throw new IllegalArgumentException("A customer signature document is required");
+        }
+    }
+
     private void requireDeliveryProof(Shipment shipment) {
         if (!documentRepository.existsByShipmentAndDocumentType(
                 shipment, DocumentType.DELIVERY_PROOF)) {
@@ -382,14 +386,10 @@ public class ShipmentService {
     public ShipmentTrackingResponse track(String shipmentNumber) {
         Shipment shipment = shipmentRepository.findByShipmentNumber(shipmentNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
-        List<com.manzilflow.shipment.dto.response.DriverLocationResponse> locations =
-                locationRepository.findTop100ByShipmentOrderByRecordedAtDescIdDesc(shipment)
-                        .stream()
-                        .map(com.manzilflow.shipment.dto.response.DriverLocationResponse::from)
-                        .toList();
+        // Public endpoint: driver positions are never included.
         return ShipmentTrackingResponse.from(
                 shipment, historyRepository.findAllByShipmentOrderByChangedAtAscIdAsc(shipment),
-                locations);
+                List.of());
     }
 
     private User currentUser(Authentication authentication) {

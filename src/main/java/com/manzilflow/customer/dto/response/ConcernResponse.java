@@ -16,14 +16,16 @@ public record ConcernResponse(
         Instant createdAt,
         Instant updatedAt,
         Instant respondedAt,
-        List<ConcernTimelineEntry> timeline
+        List<ConcernTimelineEntry> timeline,
+        List<ConcernAttachmentResponse> attachments
 ) {
     public static ConcernResponse from(CustomerConcern concern,
-                                       List<ConcernTimelineEntry> timeline) {
+                                       List<ConcernTimelineEntry> timeline,
+                                       List<ConcernAttachmentResponse> attachments) {
         return new ConcernResponse(concern.getId(), concern.getShipment().getId(),
                 concern.getShipment().getShipmentNumber(), concern.getCategory().name(),
                 concern.getDescription(), concern.getStatus().name(),
                 concern.getCompanyResponse(), concern.getCreatedAt(),
-                concern.getUpdatedAt(), concern.getRespondedAt(), timeline);
+                concern.getUpdatedAt(), concern.getRespondedAt(), timeline, attachments);
     }
 }

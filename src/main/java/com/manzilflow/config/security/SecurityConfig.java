@@ -8,6 +8,7 @@ import com.manzilflow.security.filter.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -45,8 +46,10 @@ public class SecurityConfig {
                                 "/api/v1/customer/auth/forgot-password",
                                 "/api/v1/customer/auth/reset-password",
                                 "/api/v1/local/otp-inbox",
-                                "/api/v1/tracking/**", "/swagger-ui/**",
+                                "/swagger-ui/**",
                                 "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        // Only the status lookup is public; location routes need a token.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tracking/*").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {

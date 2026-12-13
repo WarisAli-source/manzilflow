@@ -1,5 +1,6 @@
 package com.manzilflow.customer.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -20,7 +21,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "customer_return_locations")
-public class CustomerReturnLocation {
+public class CustomerReturnLocation extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

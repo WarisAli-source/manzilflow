@@ -1,5 +1,6 @@
 package com.manzilflow.security.revocation.entity;
 
+import com.manzilflow.common.entity.AuditableEntity;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -13,7 +14,7 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "revoked_tokens")
-public class RevokedToken {
+public class RevokedToken extends AuditableEntity {
 
     @Id
     @Column(name = "token_hash", nullable = false, length = 64)
