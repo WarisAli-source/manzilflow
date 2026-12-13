@@ -18,5 +18,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByDriver(Driver driver);
     Optional<User> findByIdAndCompany(Long id, Company company);
     List<User> findAllByCompany(Company company);
+
+    Optional<User> findByCompanyAndPlatformManagedTrue(Company company);
     List<User> findAllByCompanyAndRoleInAndEnabledTrue(Company company, List<Role> roles);
 }

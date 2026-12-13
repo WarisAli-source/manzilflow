@@ -105,7 +105,7 @@ public class AuthService {
         String email = normalizeEmail(request.email());
         loginSecurityService.assertAllowed("company:" + email, remoteAddress);
         User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
-        if (user == null || !user.isEnabled()
+        if (user == null || !canSignIn(user)
                 || !passwordEncoder.matches(request.password(), user.getPassword())) {
             loginSecurityService.recordFailure("company:" + email, remoteAddress);
             logger.warn("event=auth.login.failed requestId={} reason=invalid_credentials",
@@ -137,7 +137,7 @@ public class AuthService {
     @Transactional(noRollbackFor = BadCredentialsException.class)
     public AuthResponse verifyLogin(VerifyLoginOtpRequest request) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(request.email()))
-                .filter(User::isEnabled)
+                .filter(this::canSignIn)
                 .orElseThrow(() -> new BadCredentialsException("Invalid sign-in code"));
         if (!otpChallengeService.verifyForUser(user, OtpPurpose.USER_LOGIN, request.code())) {
             logger.warn("event=auth.login.otp_rejected requestId={} userId={}",
@@ -147,6 +147,11 @@ public class AuthService {
         logger.info("event=auth.login.succeeded requestId={} userId={} companyId={} role={}",
                 MDC.get("requestId"), user.getId(), user.getCompany().getId(), user.getRole());
         return toResponse(user);
+    }
+
+    private boolean canSignIn(User user) {
+        return user.isEnabled() && !user.isPlatformManaged() && user.getCompany().isActive()
+                && (user.getDriver() == null || user.getDriver().isActive());
     }
 
     private AuthResponse toResponse(User user) {

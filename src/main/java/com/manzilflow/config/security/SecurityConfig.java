@@ -38,6 +38,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/health", "/actuator/health",
                                 "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/verify-login",
+                                "/api/v1/platform/auth/request-otp",
+                                "/api/v1/platform/auth/verify",
                                 "/api/v1/customer/auth/register",
                                 "/api/v1/customer/auth/verify-phone",
                                 "/api/v1/customer/auth/resend-verification",

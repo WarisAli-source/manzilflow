@@ -2,6 +2,7 @@ package com.manzilflow.security.filter;
 
 import java.io.IOException;
 
+import com.manzilflow.platform.service.PlatformAccess;
 import com.manzilflow.security.revocation.service.TokenRevocationService;
 import com.manzilflow.security.service.JwtService;
 import jakarta.servlet.FilterChain;
@@ -24,13 +25,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final TokenRevocationService tokenRevocationService;
     private final UserDetailsService userDetailsService;
+    private final PlatformAccess platformAccess;
 
     public JwtAuthenticationFilter(JwtService jwtService,
                                    TokenRevocationService tokenRevocationService,
-                                   UserDetailsService userDetailsService) {
+                                   UserDetailsService userDetailsService,
+                                   PlatformAccess platformAccess) {
         this.jwtService = jwtService;
         this.tokenRevocationService = tokenRevocationService;
         this.userDetailsService = userDetailsService;
+        this.platformAccess = platformAccess;
+    }
+
+    private boolean operatorStillAllowed(UserDetails userDetails, String token) {
+        boolean operator = userDetails.getAuthorities().stream()
+                .anyMatch(authority -> PlatformAccess.OPERATOR_AUTHORITY
+                        .equals(authority.getAuthority()));
+        return !operator || platformAccess.isAllowed(
+                jwtService.extractClaim(token, PlatformAccess.OPERATOR_CLAIM));
     }
 
     @Override
@@ -47,7 +59,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (email != null
                             && SecurityContextHolder.getContext().getAuthentication() == null) {
                         UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                        if (jwtService.isValid(token, email)) {
+                        // A disabled account must lose access even with an unexpired token.
+                        if (userDetails.isEnabled() && jwtService.isValid(token, email)
+                                && operatorStillAllowed(userDetails, token)) {
                             UsernamePasswordAuthenticationToken authentication =
                                     new UsernamePasswordAuthenticationToken(
                                             userDetails, null, userDetails.getAuthorities());

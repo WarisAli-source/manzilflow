@@ -675,3 +675,26 @@ A logistics company should be able to:
 without using Excel, WhatsApp, or phone calls.
 
 This is the definition of MVP success.
+
+---
+
+# 19. Platform Super Admin
+
+The ManzilFlow owner can run every company's operation without asking the company,
+driver, customer, or receiver to use a page or phone.
+
+Role: SUPER_ADMIN
+
+Sign-in: a fixed, pre-configured phone number and a one-time SMS code. No password.
+
+The super admin can:
+
+- Create companies and their first company admin
+- Onboard further admins, dispatchers, drivers, and vehicles
+- Mark companies, users, drivers, and vehicles active or inactive
+- Open any company and do its work, including completing a delivery without the
+  receiver's code and recording a driver's return steps
+
+Inactive companies, users, and drivers lose access immediately.
+
+Company self-registration is unchanged.

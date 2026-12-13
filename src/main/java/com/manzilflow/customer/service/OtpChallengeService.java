@@ -70,6 +70,9 @@ public class OtpChallengeService {
             case USER_LOGIN ->
                     repository.findAllByUser_IdAndPurposeAndConsumedAtIsNullAndInvalidatedAtIsNull(
                             user.getId(), purpose);
+            case PLATFORM_LOGIN ->
+                    repository.findAllByRecipientAndPurposeAndConsumedAtIsNullAndInvalidatedAtIsNull(
+                            recipient, purpose);
             default ->
                     repository.findAllByCustomer_IdAndPurposeAndConsumedAtIsNullAndInvalidatedAtIsNull(
                             customer.getId(), purpose);
@@ -112,6 +115,18 @@ public class OtpChallengeService {
                         shipment.getId(), OtpPurpose.SHIPMENT_DELIVERY)
                 .map(challenge -> verify(challenge.getId(), suppliedCode))
                 .orElse(false);
+    }
+
+    @Transactional
+    public boolean verifyForRecipient(String recipient, OtpPurpose purpose, String suppliedCode) {
+        return repository.findFirstByRecipientAndPurposeOrderByCreatedAtDesc(recipient, purpose)
+                .map(challenge -> verify(challenge.getId(), suppliedCode))
+                .orElse(false);
+    }
+
+    @Transactional(readOnly = true)
+    public long recentIssueCountForRecipient(String recipient, OtpPurpose purpose, Instant after) {
+        return repository.countByRecipientAndPurposeAndCreatedAtAfter(recipient, purpose, after);
     }
 
     @Transactional

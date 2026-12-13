@@ -40,6 +40,7 @@ public class UserService {
     public List<UserResponse> list(Authentication authentication) {
         Company company = currentCompany(authentication);
         return userRepository.findAllByCompany(company).stream()
+                .filter(user -> !user.isPlatformManaged())
                 .map(UserResponse::from)
                 .toList();
     }
@@ -109,6 +110,7 @@ public class UserService {
 
     private User findForCurrentCompany(Authentication authentication, Long id) {
         return userRepository.findByIdAndCompany(id, currentCompany(authentication))
+                .filter(user -> !user.isPlatformManaged())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
