@@ -1,0 +1,136 @@
+package com.manzilflow.user.service;
+
+
+import com.manzilflow.user.dto.request.CreateUserRequest;
+import com.manzilflow.user.dto.request.UpdateUserRequest;
+import com.manzilflow.user.dto.response.UserResponse;
+import java.util.List;
+
+import com.manzilflow.company.entity.Company;
+import com.manzilflow.common.exception.ResourceNotFoundException;
+import com.manzilflow.driver.entity.Driver;
+import com.manzilflow.driver.repository.DriverRepository;
+import com.manzilflow.user.repository.UserRepository;
+import com.manzilflow.user.entity.User;
+import com.manzilflow.user.entity.Role;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final DriverRepository driverRepository;
+
+    public UserService(UserRepository userRepository,
+                       PasswordEncoder passwordEncoder,
+                       DriverRepository driverRepository) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.driverRepository = driverRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponse> list(Authentication authentication) {
+        Company company = currentCompany(authentication);
+        return userRepository.findAllByCompany(company).stream()
+                .map(UserResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public UserResponse create(Authentication authentication,
+                               CreateUserRequest request) {
+        String email = normalizeEmail(request.email());
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new IllegalArgumentException("User email already registered");
+        }
+        User user = new User();
+        user.setFirstName(request.firstName());
+        user.setLastName(request.lastName());
+        user.setEmail(email);
+        user.setPassword(passwordEncoder.encode(request.password()));
+        user.setRole(request.role());
+        user.setCompany(currentCompany(authentication));
+        Driver driver = resolveDriver(user.getCompany(), request.role(), request.driverId());
+        if (driver != null && userRepository.existsByDriver(driver)) {
+            throw new IllegalArgumentException("Driver already has a user account");
+        }
+        user.setDriver(driver);
+        user.setEnabled(true);
+        return UserResponse.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public UserResponse update(Authentication authentication,
+                               Long id,
+                               UpdateUserRequest request) {
+        User user = findForCurrentCompany(authentication, id);
+        String email = normalizeEmail(request.email());
+        if (!user.getEmail().equalsIgnoreCase(email)
+                && userRepository.existsByEmailIgnoreCase(email)) {
+            throw new IllegalArgumentException("User email already registered");
+        }
+        user.setFirstName(request.firstName());
+        user.setLastName(request.lastName());
+        user.setEmail(email);
+        if (request.password() != null && !request.password().isBlank()) {
+            user.setPassword(passwordEncoder.encode(request.password()));
+        }
+        user.setRole(request.role());
+        user.setEnabled(request.enabled());
+        Driver driver = resolveDriver(user.getCompany(), request.role(), request.driverId());
+        if (driver != null && userRepository.existsByDriverAndIdNot(driver, user.getId())) {
+            throw new IllegalArgumentException("Driver already has a user account");
+        }
+        user.setDriver(driver);
+        return UserResponse.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public void disable(Authentication authentication, Long id) {
+        User user = findForCurrentCompany(authentication, id);
+        user.setEnabled(false);
+        userRepository.save(user);
+    }
+
+    private Company currentCompany(Authentication authentication) {
+        String email = authentication.getName();
+        User currentUser = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        return currentUser.getCompany();
+    }
+
+    private User findForCurrentCompany(Authentication authentication, Long id) {
+        return userRepository.findByIdAndCompany(id, currentCompany(authentication))
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
+    private Driver resolveDriver(Company company, Role role, Long driverId) {
+        if (role != Role.DRIVER) {
+            if (driverId != null) {
+                throw new IllegalArgumentException("Only DRIVER users can be linked to a driver");
+            }
+            return null;
+        }
+        if (driverId == null) {
+            throw new IllegalArgumentException("A driver profile is required for DRIVER users");
+        }
+        Driver driver = driverRepository.findByIdAndCompany(driverId, company)
+                .orElseThrow(() -> new ResourceNotFoundException("Driver not found"));
+        if (!driver.isActive()) {
+            throw new IllegalArgumentException("Cannot link a deactivated driver");
+        }
+        return driver;
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+}

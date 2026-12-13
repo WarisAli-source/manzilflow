@@ -1,0 +1,2 @@
+ALTER TABLE invoices
+    ALTER COLUMN tax_rate DROP NOT NULL;
