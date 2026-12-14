@@ -14,7 +14,7 @@ import com.manzilflow.customer.entity.OtpPurpose;
 import com.manzilflow.customer.service.OtpChallengeService;
 import com.manzilflow.driver.entity.Driver;
 import com.manzilflow.driver.repository.DriverRepository;
-import com.manzilflow.notification.event.SensitiveSmsRequestedEvent;
+import com.manzilflow.customer.event.SensitiveSmsRequestedEvent;
 import com.manzilflow.notification.service.InAppNotificationService;
 import com.manzilflow.security.service.JwtService;
 import com.manzilflow.security.service.LoginSecurityService;
