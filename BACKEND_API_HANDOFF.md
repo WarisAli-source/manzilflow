@@ -718,3 +718,19 @@ Earlier status transitions or replies that were never stored cannot be
 reconstructed; future changes are recorded precisely. Restarting the
 application applies pending migrations while
 `spring.jpa.hibernate.ddl-auto=validate` preserves existing rows.
+
+## Platform super admin
+
+Set `SUPER_ADMIN_PHONES` (comma-separated E.164) and enable SMS delivery. The
+console is at `/platform` in the frontend.
+
+- `POST /api/v1/platform/auth/request-otp` `{phoneNumber}` returns `202`
+- `POST /api/v1/platform/auth/verify` `{phoneNumber, code}` returns `{accessToken, phoneNumber, role}`
+- `GET|POST /api/v1/platform/companies` (`POST` takes the company registration body)
+- `GET|PUT /api/v1/platform/companies/{id}`
+- `PATCH /api/v1/platform/companies/{id}/status` `{active}`
+- `PATCH /api/v1/platform/companies/{id}/{users|drivers|vehicles}/{entityId}/status` `{active}`
+- `POST /api/v1/platform/companies/{id}/session` returns a company-admin session
+- `PATCH /api/v1/returns/{id}/driver-status` (super admin company session only)
+
+Flyway migration V25 adds `users.platform_managed`.
