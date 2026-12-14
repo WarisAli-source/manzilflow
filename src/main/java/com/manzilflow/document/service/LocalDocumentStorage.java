@@ -10,12 +10,14 @@ import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LocalDocumentStorage {
+@ConditionalOnProperty(name = "app.documents.storage", havingValue = "local", matchIfMissing = true)
+public class LocalDocumentStorage implements DocumentStorage {
 
     private final Path root;
 

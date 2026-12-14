@@ -15,7 +15,7 @@ import com.manzilflow.customer.dto.response.ConcernAttachmentResponse;
 import com.manzilflow.customer.entity.CustomerConcernAttachment;
 import com.manzilflow.customer.repository.CustomerConcernAttachmentRepository;
 import com.manzilflow.document.service.DocumentFileValidator;
-import com.manzilflow.document.service.LocalDocumentStorage;
+import com.manzilflow.document.service.DocumentStorage;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 import com.manzilflow.customer.dto.response.ConcernResponse;
@@ -55,7 +55,7 @@ public class CustomerConcernService {
     private final InAppNotificationService inAppNotificationService;
     private final CustomerConcernAttachmentRepository attachmentRepository;
     private final DocumentFileValidator fileValidator;
-    private final LocalDocumentStorage storage;
+    private final DocumentStorage storage;
 
     public CustomerConcernService(CustomerConcernRepository concernRepository,
                                   CustomerConcernHistoryRepository historyRepository,
@@ -67,7 +67,7 @@ public class CustomerConcernService {
                                   InAppNotificationService inAppNotificationService,
                                   CustomerConcernAttachmentRepository attachmentRepository,
                                   DocumentFileValidator fileValidator,
-                                  LocalDocumentStorage storage) {
+                                  DocumentStorage storage) {
         this.concernRepository = concernRepository;
         this.historyRepository = historyRepository;
         this.customerRepository = customerRepository;

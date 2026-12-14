@@ -29,13 +29,13 @@ public class DocumentService {
     private final DocumentRepository documentRepository;
     private final ShipmentRepository shipmentRepository;
     private final UserRepository userRepository;
-    private final LocalDocumentStorage storage;
+    private final DocumentStorage storage;
     private final DocumentFileValidator fileValidator;
 
     public DocumentService(DocumentRepository documentRepository,
                            ShipmentRepository shipmentRepository,
                            UserRepository userRepository,
-                           LocalDocumentStorage storage,
+                           DocumentStorage storage,
                            DocumentFileValidator fileValidator) {
         this.documentRepository = documentRepository;
         this.shipmentRepository = shipmentRepository;

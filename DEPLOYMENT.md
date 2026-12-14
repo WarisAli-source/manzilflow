@@ -1,0 +1,31 @@
+# Deploying the backend on Render with Neon
+
+Never commit passwords or keys. Enter them in the Render dashboard only.
+
+## 1. Neon
+1. Object Storage: create a private bucket named `manzilflow-documents`.
+2. Credentials: create one with storage read and write access.
+3. Database: copy the direct connection details (host without `-pooler`), which
+   Flyway needs for migrations.
+
+## 2. Render
+1. New > Blueprint, pick this repository. `render.yaml` defines the service.
+2. Fill in the values it asks for:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | `jdbc:postgresql://<direct-host>/neondb?sslmode=require&channelBinding=require` |
+| `DATABASE_USERNAME`, `DATABASE_PASSWORD` | Neon database role and password, not inside the URL |
+| `AWS_ENDPOINT_URL_S3` | Neon storage endpoint |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon storage credential |
+| `DELIVERY_OTP_ENCRYPTION_KEY` | output of `openssl rand -base64 32` |
+| `SUPER_ADMIN_PHONES` | platform owner number, for example `+919800000000` |
+| `CORS_ALLOWED_ORIGINS` | frontend URL, for example `https://app.example.com` |
+| `NOTIFICATIONS_EMAIL_ENABLED`, `NOTIFICATIONS_EMAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` | needed for staff sign-in |
+| `NOTIFICATIONS_SMS_ENABLED`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | needed for super admin, customer, and delivery codes |
+
+3. Deploy, then open `https://<service>.onrender.com/api/v1/health`.
+
+## 3. Frontend
+Build it with `VITE_API_BASE_URL` set to the backend URL, and serve `index.html`
+for every path so `/platform`, `/customer`, and `/track` work.
