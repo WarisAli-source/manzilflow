@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import com.manzilflow.customer.service.InvalidDeliveryOtpException;
+import com.manzilflow.document.exception.DocumentStorageException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
@@ -88,6 +89,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         logHandled(HttpStatus.SERVICE_UNAVAILABLE, exception);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(DocumentStorageException.class)
+    public ResponseEntity<Map<String, String>> handleDocumentStorage(
+            DocumentStorageException exception) {
+        // Logged with its cause so the storage provider's reason is visible.
+        logHandled(HttpStatus.SERVICE_UNAVAILABLE, exception);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("error", "File storage is unavailable. Please try again later."));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
