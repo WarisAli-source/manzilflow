@@ -1,6 +1,8 @@
 package com.manzilflow.invoice.controller;
 
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import com.manzilflow.invoice.dto.request.CreateInvoiceRequest;
 import com.manzilflow.invoice.dto.request.RecordPaymentRequest;
 import com.manzilflow.invoice.dto.request.UpdatePaymentStatusRequest;
@@ -46,6 +48,17 @@ public class InvoiceController {
     public ResponseEntity<InvoiceResponse> get(Authentication authentication,
                                                 @PathVariable Long id) {
         return ResponseEntity.ok(invoiceService.get(authentication, id));
+    }
+
+    @GetMapping("/{id}/pdf")
+    @PreAuthorize("hasAnyRole('COMPANY_ADMIN','DISPATCHER')")
+    public ResponseEntity<byte[]> pdf(Authentication authentication, @PathVariable Long id) {
+        InvoiceService.InvoicePdf pdf = invoiceService.pdf(authentication, id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + pdf.fileName() + "\"")
+                .body(pdf.content());
     }
 
     @PostMapping

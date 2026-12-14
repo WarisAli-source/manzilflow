@@ -1,6 +1,7 @@
 package com.manzilflow.user.service;
 
 
+import com.manzilflow.notification.service.InAppNotificationService;
 import com.manzilflow.user.dto.request.CreateUserRequest;
 import com.manzilflow.user.dto.request.UpdateUserRequest;
 import com.manzilflow.user.dto.response.UserResponse;
@@ -27,13 +28,16 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final DriverRepository driverRepository;
+    private final InAppNotificationService inAppNotificationService;
 
     public UserService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
-                       DriverRepository driverRepository) {
+                       DriverRepository driverRepository,
+                       InAppNotificationService inAppNotificationService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.driverRepository = driverRepository;
+        this.inAppNotificationService = inAppNotificationService;
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +69,12 @@ public class UserService {
         }
         user.setDriver(driver);
         user.setEnabled(true);
-        return UserResponse.from(userRepository.save(user));
+        user = userRepository.save(user);
+        inAppNotificationService.notifyUser(user, "Welcome to the team",
+                "You have been added to " + user.getCompany().getName() + " as "
+                        + user.getRole().name().replace('_', ' ').toLowerCase(Locale.ROOT) + ".",
+                null, null);
+        return UserResponse.from(user);
     }
 
     @Transactional

@@ -1,6 +1,9 @@
 package com.manzilflow.auth.controller;
 
 
+import com.manzilflow.auth.dto.request.DriverCodeRequest;
+import com.manzilflow.auth.dto.request.DriverVerifyRequest;
+import com.manzilflow.auth.service.DriverAuthService;
 import com.manzilflow.auth.dto.request.LoginRequest;
 import com.manzilflow.auth.dto.request.RegisterCompanyRequest;
 import com.manzilflow.auth.dto.response.AuthResponse;
@@ -25,11 +28,14 @@ public class AuthController {
 
     private final AuthService authService;
     private final TokenRevocationService tokenRevocationService;
+    private final DriverAuthService driverAuthService;
 
     public AuthController(AuthService authService,
-                          TokenRevocationService tokenRevocationService) {
+                          TokenRevocationService tokenRevocationService,
+                          DriverAuthService driverAuthService) {
         this.authService = authService;
         this.tokenRevocationService = tokenRevocationService;
+        this.driverAuthService = driverAuthService;
     }
 
     @PostMapping("/register")
@@ -50,6 +56,20 @@ public class AuthController {
     public ResponseEntity<AuthResponse> verifyLogin(
             @Valid @RequestBody VerifyLoginOtpRequest request) {
         return ResponseEntity.ok(authService.verifyLogin(request));
+    }
+
+    @PostMapping("/driver/request-otp")
+    public ResponseEntity<Void> requestDriverCode(
+            @Valid @RequestBody DriverCodeRequest request, HttpServletRequest httpRequest) {
+        driverAuthService.requestCode(request.phoneNumber(), httpRequest.getRemoteAddr());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/driver/verify")
+    public ResponseEntity<AuthResponse> verifyDriver(
+            @Valid @RequestBody DriverVerifyRequest request, HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(driverAuthService.verify(
+                request.phoneNumber(), request.code(), httpRequest.getRemoteAddr()));
     }
 
     @PostMapping("/logout")

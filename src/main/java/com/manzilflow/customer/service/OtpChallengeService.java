@@ -74,7 +74,7 @@ public class OtpChallengeService {
             case USER_LOGIN ->
                     repository.findAllByUser_IdAndPurposeAndConsumedAtIsNullAndInvalidatedAtIsNull(
                             user.getId(), purpose);
-            case PLATFORM_LOGIN ->
+            case PLATFORM_LOGIN, DRIVER_LOGIN ->
                     repository.findAllByRecipientAndPurposeAndConsumedAtIsNullAndInvalidatedAtIsNull(
                             recipient, purpose);
             default ->
