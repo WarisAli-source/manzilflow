@@ -20,7 +20,6 @@ Never commit passwords or keys. Enter them in the Render dashboard only.
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Neon storage credential |
 | `DELIVERY_OTP_ENCRYPTION_KEY` | output of `openssl rand -base64 32` |
 | `SUPER_ADMIN_PHONES` | platform owner number, for example `+919800000000` |
-| `CORS_ALLOWED_ORIGINS` | frontend URL, for example `https://app.example.com` |
 | `NOTIFICATIONS_EMAIL_ENABLED`, `NOTIFICATIONS_EMAIL_FROM`, `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` | needed for staff sign-in |
 | `NOTIFICATIONS_SMS_ENABLED`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | needed for super admin, customer, and delivery codes |
 
@@ -36,5 +35,7 @@ UPDATE otp_challenges SET plain_code = NULL;
 ```
 
 ## 3. Frontend
-Build it with `VITE_API_BASE_URL` set to the backend URL, and serve `index.html`
-for every path so `/platform`, `/customer`, and `/track` work.
+It is hosted at `https://manzilflow-front.vercel.app`, which `render.yaml`
+already allows. In Vercel, set `VITE_API_BASE_URL` to the Render backend URL
+(no trailing slash) and redeploy. `vercel.json` serves `index.html` for every
+path so `/platform`, `/customer`, and `/track` work.

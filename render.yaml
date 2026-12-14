@@ -37,8 +37,8 @@ services:
         sync: false
       - key: OTP_STORE_PLAIN_TEXT # testing only: set to false before real customers
         value: "true"
-      - key: CORS_ALLOWED_ORIGINS
-        sync: false
+      - key: CORS_ALLOWED_ORIGINS # frontend origin, no trailing slash
+        value: https://manzilflow-front.vercel.app
       - key: NOTIFICATIONS_EMAIL_ENABLED # staff login codes are sent by email
         sync: false
       - key: NOTIFICATIONS_EMAIL_FROM
