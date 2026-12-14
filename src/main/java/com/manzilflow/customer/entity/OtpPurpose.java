@@ -6,5 +6,6 @@ public enum OtpPurpose {
     CUSTOMER_LOGIN,
     SHIPMENT_DELIVERY,
     SHIPMENT_INVITATION,
-    USER_LOGIN
+    USER_LOGIN,
+    PLATFORM_LOGIN
 }

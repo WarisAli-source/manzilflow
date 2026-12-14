@@ -48,4 +48,8 @@ public class User extends BaseEntity {
 
     @Column(nullable = false)
     private boolean enabled = true;
+
+    /** Set only on the hidden account the platform owner uses inside a company. */
+    @Column(name = "platform_managed", nullable = false)
+    private boolean platformManaged;
 }

@@ -275,7 +275,23 @@ public class CustomerReturnService {
                 .findByIdAndShipment_CompanyForUpdate(id, actor.getCompany())
                 .orElseThrow(() -> new ResourceNotFoundException("Return request not found"));
         verifyAssignedDriver(actor, customerReturn);
+        return advanceDriverStep(actor, customerReturn, request);
+    }
 
+    /** Lets the platform owner record the driver's steps without the driver's phone. */
+    @Transactional
+    public CustomerReturnResponse updateDriverStatusOnBehalf(
+            Authentication authentication, Long id, UpdateCustomerReturnStatusRequest request) {
+        User actor = companyUser(authentication);
+        CustomerReturn customerReturn = returnRepository
+                .findByIdAndShipment_CompanyForUpdate(id, actor.getCompany())
+                .orElseThrow(() -> new ResourceNotFoundException("Return request not found"));
+        return advanceDriverStep(actor, customerReturn, request);
+    }
+
+    private CustomerReturnResponse advanceDriverStep(
+            User actor, CustomerReturn customerReturn,
+            UpdateCustomerReturnStatusRequest request) {
         CustomerReturnStatus current = customerReturn.getStatus();
         CustomerReturnStatus next = request.status();
         boolean validTransition = (current == CustomerReturnStatus.ASSIGNED_FOR_PICKUP

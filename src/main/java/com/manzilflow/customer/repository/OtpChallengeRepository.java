@@ -1,5 +1,6 @@
 package com.manzilflow.customer.repository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,12 @@ public interface OtpChallengeRepository extends JpaRepository<OtpChallenge, Long
     Optional<OtpChallenge> findFirstByShipment_IdAndPurposeOrderByCreatedAtDesc(
             Long shipmentId, OtpPurpose purpose);
 
+    Optional<OtpChallenge> findFirstByRecipientAndPurposeOrderByCreatedAtDesc(
+            String recipient, OtpPurpose purpose);
+
+    long countByRecipientAndPurposeAndCreatedAtAfter(String recipient, OtpPurpose purpose,
+                                                     Instant after);
+
     Optional<OtpChallenge> findFirstByUser_IdAndPurposeOrderByCreatedAtDesc(
             Long userId, OtpPurpose purpose);
 
@@ -43,4 +50,7 @@ public interface OtpChallengeRepository extends JpaRepository<OtpChallenge, Long
     long countByUser_IdAndPurposeAndCreatedAtAfter(Long userId,
                                                    OtpPurpose purpose,
                                                    java.time.Instant after);
+
+    List<OtpChallenge> findAllByRecipientAndPurposeAndConsumedAtIsNullAndInvalidatedAtIsNull(
+            String recipient, OtpPurpose purpose);
 }

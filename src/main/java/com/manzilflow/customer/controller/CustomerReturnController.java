@@ -1,5 +1,6 @@
 package com.manzilflow.customer.controller;
 
+import com.manzilflow.customer.dto.request.UpdateCustomerReturnStatusRequest;
 import java.util.List;
 
 import com.manzilflow.customer.dto.request.UpdateCustomerReturnRequest;
@@ -46,6 +47,16 @@ public class CustomerReturnController {
             @PathVariable Long id,
             @Valid @RequestBody UpdateCustomerReturnRequest request) {
         return ResponseEntity.ok(returnService.update(authentication, id, request));
+    }
+
+    @PatchMapping("/{id}/driver-status")
+    @PreAuthorize("hasAuthority('PLATFORM_OPERATOR')")
+    public ResponseEntity<CustomerReturnResponse> driverStep(
+            Authentication authentication,
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCustomerReturnStatusRequest request) {
+        return ResponseEntity.ok(
+                returnService.updateDriverStatusOnBehalf(authentication, id, request));
     }
 
     @PostMapping("/{id}/assignment")

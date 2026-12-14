@@ -40,6 +40,21 @@ public class JwtService {
                 .compact();
     }
 
+    public String generateToken(String subject, String claimName, String claimValue) {
+        Date now = new Date();
+        return Jwts.builder()
+                .claim(claimName, claimValue)
+                .subject(subject)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + expirationMs))
+                .signWith(key)
+                .compact();
+    }
+
+    public String extractClaim(String token, String claimName) {
+        return parseClaims(token).get(claimName, String.class);
+    }
+
     public String extractEmail(String token) {
         return parseClaims(token).getSubject();
     }
