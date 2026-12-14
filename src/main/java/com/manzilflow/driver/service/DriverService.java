@@ -1,6 +1,10 @@
 package com.manzilflow.driver.service;
 
 
+import com.manzilflow.common.exception.DataConflictException;
+import com.manzilflow.common.util.PhoneNumbers;
+import com.manzilflow.shipment.entity.ShipmentStatus;
+import com.manzilflow.shipment.repository.ShipmentRepository;
 import com.manzilflow.driver.dto.request.DriverRequest;
 import com.manzilflow.driver.dto.response.DriverResponse;
 import com.manzilflow.driver.entity.Driver;
@@ -21,11 +25,14 @@ public class DriverService {
 
     private final DriverRepository driverRepository;
     private final UserRepository userRepository;
+    private final ShipmentRepository shipmentRepository;
 
     public DriverService(DriverRepository driverRepository,
-                         UserRepository userRepository) {
+                         UserRepository userRepository,
+                         ShipmentRepository shipmentRepository) {
         this.driverRepository = driverRepository;
         this.userRepository = userRepository;
+        this.shipmentRepository = shipmentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -45,6 +52,8 @@ public class DriverService {
         Company company = currentCompany(authentication);
         ensureDriverCodeAvailable(company, request.driverCode(), null);
 
+        ensurePhoneAvailable(company, request.phoneNumber(), null);
+
         Driver driver = new Driver();
         driver.setCompany(company);
         applyRequest(driver, request);
@@ -57,6 +66,10 @@ public class DriverService {
                                  DriverRequest request) {
         Driver driver = findForCurrentCompany(authentication, id);
         ensureDriverCodeAvailable(driver.getCompany(), request.driverCode(), driver.getId());
+        if (!PhoneNumbers.digits(driver.getPhoneNumber())
+                .equals(PhoneNumbers.digits(request.phoneNumber()))) {
+            ensurePhoneAvailable(driver.getCompany(), request.phoneNumber(), driver.getId());
+        }
         applyRequest(driver, request);
         return DriverResponse.from(driverRepository.save(driver));
     }
@@ -64,8 +77,29 @@ public class DriverService {
     @Transactional
     public void deactivate(Authentication authentication, Long id) {
         Driver driver = findForCurrentCompany(authentication, id);
+        if (shipmentRepository.existsByCompanyAndAssignedDriverAndStatusInAndIdNot(
+                driver.getCompany(), driver, ShipmentStatus.ACTIVE, -1L)) {
+            throw new DataConflictException(
+                    "This driver has a shipment in progress; reassign or finish it first");
+        }
         driver.setActive(false);
         driverRepository.save(driver);
+    }
+
+    private void ensurePhoneAvailable(Company company, String phoneNumber, Long excludedId) {
+        String digits = PhoneNumbers.digits(phoneNumber);
+        if (digits.length() < 10) {
+            throw new IllegalArgumentException("Enter a valid driver phone number");
+        }
+        boolean taken = driverRepository.findAllByPhoneSuffix(digits.substring(digits.length() - 4))
+                .stream()
+                .anyMatch(other -> other.getCompany().getId().equals(company.getId())
+                        && !other.getId().equals(excludedId)
+                        && PhoneNumbers.digits(other.getPhoneNumber()).equals(digits));
+        if (taken) {
+            throw new IllegalArgumentException(
+                    "Another driver already uses this phone number");
+        }
     }
 
     private void applyRequest(Driver driver, DriverRequest request) {

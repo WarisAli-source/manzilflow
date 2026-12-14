@@ -314,6 +314,7 @@ public class CustomerAccountService {
         Shipment shipment = shipmentRepository.findByIdAndCompanyForUpdate(
                         shipmentId, actor.getCompany())
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
+        requireOpenShipment(shipment);
         if (!normalizePhone(shipment.getCustomerPhone()).matches("\\+[1-9]\\d{7,14}")) {
             throw new IllegalArgumentException("Shipment receiver phone must be in E.164 format");
         }
@@ -372,6 +373,7 @@ public class CustomerAccountService {
         Shipment shipment = shipmentRepository.findByIdAndCompanyForUpdate(
                         shipmentId, actor.getCompany())
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
+        requireOpenShipment(shipment);
         String normalizedPhone = normalizePhone(phoneNumber);
         if (shipment.getCustomer() != null
                 && !shipment.getCustomerPhone().equals(normalizedPhone)) {
@@ -582,6 +584,15 @@ public class CustomerAccountService {
                     .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    private void requireOpenShipment(Shipment shipment) {
+        if (shipment.getStatus() == ShipmentStatus.DELIVERED
+                || shipment.getStatus() == ShipmentStatus.CANCELLED) {
+            throw new IllegalArgumentException("Receiver details are locked for a "
+                    + shipment.getStatus().name().toLowerCase(java.util.Locale.ROOT)
+                    + " shipment");
         }
     }
 }

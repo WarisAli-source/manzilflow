@@ -11,6 +11,7 @@ import java.util.List;
 import com.manzilflow.company.entity.Company;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.shipment.entity.Shipment;
+import com.manzilflow.shipment.entity.ShipmentStatus;
 import com.manzilflow.shipment.repository.ShipmentRepository;
 import com.manzilflow.user.entity.Role;
 import com.manzilflow.user.entity.User;
@@ -93,6 +94,13 @@ public class DocumentService {
     public void delete(Authentication authentication, Long documentId) {
         User user = currentUser(authentication);
         Document document = findDocument(documentId, user.getCompany());
+        if (document.getShipment().getStatus() == ShipmentStatus.DELIVERED
+                && (document.getDocumentType() == DocumentType.PICKUP_PROOF
+                || document.getDocumentType() == DocumentType.DELIVERY_PROOF
+                || document.getDocumentType() == DocumentType.SIGNATURE)) {
+            throw new IllegalArgumentException(
+                    "Delivery evidence cannot be deleted after delivery");
+        }
         storage.delete(user.getCompany().getId(), document.getStorageFileName());
         documentRepository.delete(document);
     }

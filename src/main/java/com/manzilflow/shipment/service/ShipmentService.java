@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -257,11 +258,11 @@ public class ShipmentService {
             throw new IllegalArgumentException("Cannot assign a vehicle with expired insurance");
         }
         if (shipmentRepository.existsByCompanyAndAssignedDriverAndStatusInAndIdNot(
-                user.getCompany(), driver, activeAssignmentStatuses(), shipment.getId())) {
+                user.getCompany(), driver, ShipmentStatus.ACTIVE, shipment.getId())) {
             throw new DataConflictException("Driver already has an active shipment");
         }
         if (shipmentRepository.existsByCompanyAndAssignedVehicleAndStatusInAndIdNot(
-                user.getCompany(), vehicle, activeAssignmentStatuses(), shipment.getId())) {
+                user.getCompany(), vehicle, ShipmentStatus.ACTIVE, shipment.getId())) {
             throw new DataConflictException("Vehicle already has an active shipment");
         }
         ShipmentStatus oldStatus = shipment.getStatus();
@@ -286,6 +287,7 @@ public class ShipmentService {
                     "shipment-assigned-" + shipment.getId() + "-" + UUID.randomUUID(),
                     "Shipment assigned", "Shipment " + shipment.getShipmentNumber()
                             + " has been assigned for delivery.");
+            notifyDriversOfAssignment(shipment, previousDriver, driver);
         }
         return toResponse(shipment);
     }
@@ -326,7 +328,15 @@ public class ShipmentService {
         publishShipmentNotification(shipment,
                 "shipment-status-" + shipment.getId() + "-" + UUID.randomUUID(),
                 "Shipment status updated", "Shipment " + shipment.getShipmentNumber()
-                        + " status is now " + shipment.getStatus() + ".");
+                        + " status is now "
+                        + shipment.getStatus().name().replace('_', ' ').toLowerCase(Locale.ROOT)
+                        + ".");
+        if (request.status() == ShipmentStatus.CANCELLED
+                && shipment.getAssignedDriver() != null) {
+            notifyDriver(shipment.getAssignedDriver(), shipment, "Shipment cancelled",
+                    "Shipment " + shipment.getShipmentNumber()
+                            + " was cancelled. You no longer need to deliver it.");
+        }
         return toResponse(shipment);
     }
 
@@ -429,12 +439,6 @@ public class ShipmentService {
         historyRepository.save(history);
     }
 
-    private List<ShipmentStatus> activeAssignmentStatuses() {
-        return List.of(ShipmentStatus.ASSIGNED, ShipmentStatus.ACCEPTED,
-                ShipmentStatus.PICKED_UP, ShipmentStatus.IN_TRANSIT,
-                ShipmentStatus.OUT_FOR_DELIVERY);
-    }
-
     private boolean sameId(Driver left, Driver right) {
         return left != null && right != null && left.getId().equals(right.getId());
     }
@@ -450,11 +454,29 @@ public class ShipmentService {
                 subject, message, "SHIPMENT", shipment.getId()));
         inAppNotificationService.notifyCompanyStaff(shipment.getCompany(),
                 subject, message, "SHIPMENT", shipment.getId());
-        if (shipment.getAssignedDriver() != null) {
-            userRepository.findByDriver(shipment.getAssignedDriver())
-                    .ifPresent(driverUser -> inAppNotificationService.notifyUser(
-                            driverUser, subject, message, "SHIPMENT", shipment.getId()));
+    }
+
+    /* Drivers only hear about changes to their own work, not every status step. */
+    private void notifyDriversOfAssignment(Shipment shipment, Driver previous, Driver current) {
+        String number = shipment.getShipmentNumber();
+        if (sameId(previous, current)) {
+            notifyDriver(current, shipment, "Vehicle changed",
+                    "The vehicle for shipment " + number + " has changed.");
+            return;
         }
+        notifyDriver(current, shipment, "New shipment assigned to you",
+                "Shipment " + number + ": pick up from " + shipment.getPickupAddress()
+                        + " and deliver to " + shipment.getDeliveryAddress() + ".");
+        if (previous != null) {
+            notifyDriver(previous, shipment, "Shipment reassigned",
+                    "Shipment " + number + " is no longer assigned to you.");
+        }
+    }
+
+    private void notifyDriver(Driver driver, Shipment shipment, String title, String message) {
+        userRepository.findByDriver(driver).ifPresent(driverUser ->
+                inAppNotificationService.notifyUser(
+                        driverUser, title, message, "SHIPMENT", shipment.getId()));
     }
 
     private String trimToNull(String value) {

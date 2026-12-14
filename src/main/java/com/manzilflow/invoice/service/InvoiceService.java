@@ -1,6 +1,12 @@
 package com.manzilflow.invoice.service;
 
 
+import java.io.IOException;
+
+import com.manzilflow.document.exception.DocumentStorageException;
+import com.manzilflow.document.service.DocumentStorage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.manzilflow.invoice.dto.request.CreateInvoiceRequest;
 import com.manzilflow.invoice.dto.request.RecordPaymentRequest;
 import com.manzilflow.invoice.dto.request.UpdatePaymentStatusRequest;
@@ -42,6 +48,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InvoiceService {
 
+    private static final Logger log = LoggerFactory.getLogger(InvoiceService.class);
+
     private final InvoiceRepository invoiceRepository;
     private final InvoicePaymentRepository paymentRepository;
     private final InvoiceAuditHistoryRepository auditRepository;
@@ -52,6 +60,8 @@ public class InvoiceService {
     private final String defaultCurrency;
     private final int defaultPaymentTermsDays;
     private final ApplicationEventPublisher eventPublisher;
+    private final DocumentStorage storage;
+    private final InvoicePdfRenderer pdfRenderer;
 
     public InvoiceService(InvoiceRepository invoiceRepository,
                           InvoicePaymentRepository paymentRepository,
@@ -63,7 +73,9 @@ public class InvoiceService {
                           @Value("${app.invoice.default-currency:USD}") String defaultCurrency,
                           @Value("${app.invoice.default-payment-terms-days:30}")
                           int defaultPaymentTermsDays,
-                          ApplicationEventPublisher eventPublisher) {
+                          ApplicationEventPublisher eventPublisher,
+                          DocumentStorage storage,
+                          InvoicePdfRenderer pdfRenderer) {
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
         this.auditRepository = auditRepository;
@@ -74,6 +86,8 @@ public class InvoiceService {
         this.defaultCurrency = defaultCurrency;
         this.defaultPaymentTermsDays = defaultPaymentTermsDays;
         this.eventPublisher = eventPublisher;
+        this.storage = storage;
+        this.pdfRenderer = pdfRenderer;
     }
 
     @Transactional(readOnly = true)
@@ -177,6 +191,7 @@ public class InvoiceService {
         invoice.setPaymentStatus(PaymentStatus.PENDING);
         invoice = invoiceRepository.save(invoice);
         recordAudit(invoice, user, "CREATED", null, PaymentStatus.PENDING, null);
+        storePdf(invoice);
         return toResponse(invoice);
     }
 
@@ -198,6 +213,7 @@ public class InvoiceService {
             invoice = invoiceRepository.save(invoice);
             recordAudit(invoice, user, "STATUS_UPDATED", oldStatus,
                     PaymentStatus.PAID, null);
+            storePdf(invoice);
             return toResponse(invoice);
         }
         if ((request.status() != PaymentStatus.OVERDUE
@@ -210,6 +226,7 @@ public class InvoiceService {
         invoice.setPaymentStatus(request.status());
         invoice = invoiceRepository.save(invoice);
         recordAudit(invoice, user, "STATUS_UPDATED", oldStatus, request.status(), null);
+        storePdf(invoice);
         return toResponse(invoice);
     }
 
@@ -238,6 +255,7 @@ public class InvoiceService {
         invoiceRepository.save(invoice);
         recordAudit(invoice, user, "PAYMENT_RECORDED", oldStatus, newStatus,
                 payment.getReceiptNumber());
+        storePdf(invoice);
         return PaymentReceiptResponse.from(payment);
     }
 
@@ -267,6 +285,7 @@ public class InvoiceService {
             invoiceRepository.save(invoice);
             recordAudit(invoice, null, "SYSTEM_MARKED_OVERDUE", oldStatus,
                     PaymentStatus.OVERDUE, null);
+            storePdf(invoice);
             publishInvoiceNotification(invoice, "invoice-overdue-" + invoice.getId()
                             + "-" + invoice.getDueDate(),
                     "Invoice overdue", "Invoice " + invoice.getInvoiceNumber()
@@ -285,6 +304,47 @@ public class InvoiceService {
                         "Invoice payment due soon", "Invoice " + invoice.getInvoiceNumber()
                                 + " is due on " + invoice.getDueDate() + "."));
     }
+
+    /** Serves the copy kept in file storage, rebuilding it when it is missing. */
+    @Transactional
+    public InvoicePdf pdf(Authentication authentication, Long id) {
+        Invoice invoice = findInvoice(id, currentCompany(authentication));
+        String fileName = invoice.getInvoiceNumber() + ".pdf";
+        if (invoice.getPdfStorageName() != null) {
+            try {
+                return new InvoicePdf(fileName, storage.load(invoice.getCompany().getId(),
+                        invoice.getPdfStorageName()).getContentAsByteArray());
+            } catch (DocumentStorageException | IOException exception) {
+                log.warn("event=invoice.pdf.load_failed invoiceId={}", invoice.getId(), exception);
+            }
+        }
+        return new InvoicePdf(fileName, storePdf(invoice));
+    }
+
+    /* A storage outage must not block billing; the PDF is rebuilt on the next download. */
+    private byte[] storePdf(Invoice invoice) {
+        byte[] content = pdfRenderer.render(invoice, paymentRepository.sumAmountByInvoice(invoice));
+        Long companyId = invoice.getCompany().getId();
+        String previous = invoice.getPdfStorageName();
+        try {
+            invoice.setPdfStorageName(storage.store(companyId, ".pdf", content));
+        } catch (DocumentStorageException exception) {
+            log.warn("event=invoice.pdf.store_failed invoiceId={}", invoice.getId(), exception);
+            invoice.setPdfStorageName(null);
+        }
+        invoiceRepository.save(invoice);
+        if (previous != null) {
+            try {
+                storage.delete(companyId, previous);
+            } catch (DocumentStorageException exception) {
+                log.warn("event=invoice.pdf.cleanup_failed invoiceId={}",
+                        invoice.getId(), exception);
+            }
+        }
+        return content;
+    }
+
+    public record InvoicePdf(String fileName, byte[] content) {}
 
     private Company currentCompany(Authentication authentication) {
         return currentUser(authentication).getCompany();

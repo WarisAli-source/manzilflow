@@ -62,4 +62,7 @@ public class Invoice extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_status", nullable = false, length = 20)
     private PaymentStatus paymentStatus;
+
+    @Column(name = "pdf_storage_name")
+    private String pdfStorageName;
 }

@@ -1,6 +1,9 @@
 package com.manzilflow.vehicle.service;
 
 
+import com.manzilflow.common.exception.DataConflictException;
+import com.manzilflow.shipment.entity.ShipmentStatus;
+import com.manzilflow.shipment.repository.ShipmentRepository;
 import com.manzilflow.vehicle.dto.request.VehicleRequest;
 import com.manzilflow.vehicle.dto.response.VehicleResponse;
 import com.manzilflow.vehicle.entity.Vehicle;
@@ -21,11 +24,14 @@ public class VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
+    private final ShipmentRepository shipmentRepository;
 
     public VehicleService(VehicleRepository vehicleRepository,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          ShipmentRepository shipmentRepository) {
         this.vehicleRepository = vehicleRepository;
         this.userRepository = userRepository;
+        this.shipmentRepository = shipmentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -64,6 +70,11 @@ public class VehicleService {
     @Transactional
     public void deactivate(Authentication authentication, Long id) {
         Vehicle vehicle = findForCurrentCompany(authentication, id);
+        if (shipmentRepository.existsByCompanyAndAssignedVehicleAndStatusInAndIdNot(
+                vehicle.getCompany(), vehicle, ShipmentStatus.ACTIVE, -1L)) {
+            throw new DataConflictException(
+                    "This vehicle has a shipment in progress; reassign or finish it first");
+        }
         vehicle.setActive(false);
         vehicleRepository.save(vehicle);
     }
