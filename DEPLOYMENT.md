@@ -26,6 +26,15 @@ Never commit passwords or keys. Enter them in the Render dashboard only.
 
 3. Deploy, then open `https://<service>.onrender.com/api/v1/health`.
 
+## Reading codes during testing
+`OTP_STORE_PLAIN_TEXT=true` saves each code in `otp_challenges.plain_code`.
+Anyone who can read the database can then sign in as any user, so set it to
+`false` before real customers use the app, and clear the old values:
+
+```sql
+UPDATE otp_challenges SET plain_code = NULL;
+```
+
 ## 3. Frontend
 Build it with `VITE_API_BASE_URL` set to the backend URL, and serve `index.html`
 for every path so `/platform`, `/customer`, and `/track` work.

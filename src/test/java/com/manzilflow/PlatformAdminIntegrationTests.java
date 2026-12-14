@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,7 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.flyway.enabled=false",
-        "app.otp.local-inbox.store-plain-text=true"})
+        "app.otp.local-inbox.store-plain-text=true",
+        "app.otp.store-plain-text=true"})
 @AutoConfigureMockMvc
 @TestPropertySource(locations = "classpath:application.properties")
 class PlatformAdminIntegrationTests {
@@ -53,6 +55,9 @@ class PlatformAdminIntegrationTests {
     @Autowired
     private JwtService jwtService;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     // Its PostgreSQL upsert does not run on H2.
     @MockitoBean
     private LoginSecurityService loginSecurityService;
@@ -66,6 +71,8 @@ class PlatformAdminIntegrationTests {
         anonymous(post("/api/v1/platform/auth/request-otp"),
                 "{\"phoneNumber\":\"%s\"}".formatted(OWNER)).andExpect(status().isAccepted());
         String code = otpChallengeService.localInbox(OWNER).getFirst().code();
+        assertEquals(code, jdbcTemplate.queryForObject(
+                "select plain_code from otp_challenges where recipient = ?", String.class, OWNER));
         String wrong = code.equals("000000") ? "000001" : "000000";
         assertFalse(otpChallengeService.verifyForRecipient(OWNER, OtpPurpose.PLATFORM_LOGIN, wrong));
         String owner = body(anonymous(post("/api/v1/platform/auth/verify"),

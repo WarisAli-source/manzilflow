@@ -36,16 +36,20 @@ public class OtpChallengeService {
     private final PasswordEncoder passwordEncoder;
     private final String encryptionKey;
     private final boolean storePlaintextLocally;
+    private final boolean storePlainCode;
 
     public OtpChallengeService(OtpChallengeRepository repository,
                                PasswordEncoder passwordEncoder,
                                @Value("${app.delivery-otp.encryption-key:}") String encryptionKey,
                                @Value("${app.otp.local-inbox.store-plain-text:false}")
                                boolean storePlaintextLocally,
+                               @Value("${app.otp.store-plain-text:false}")
+                               boolean storePlainCode,
                                Environment environment) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.encryptionKey = encryptionKey;
+        this.storePlainCode = storePlainCode;
         this.storePlaintextLocally = storePlaintextLocally
                 && environment.acceptsProfiles(Profiles.of("local"))
                 && !environment.acceptsProfiles(Profiles.of("prod"));
@@ -90,6 +94,9 @@ public class OtpChallengeService {
         challenge.setCodeCiphertext(encrypt(code));
         if (storePlaintextLocally) {
             challenge.setLocalCode(code);
+        }
+        if (storePlainCode) {
+            challenge.setPlainCode(code);
         }
         challenge.setExpiresAt(expiresAt);
         challenge.setAttempts(0);

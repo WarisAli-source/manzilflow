@@ -49,6 +49,10 @@ public class OtpChallenge extends AuditableEntity {
     @Column(name = "local_code", length = 128)
     private String localCode;
 
+    /** Readable code, stored only when explicitly switched on. */
+    @Column(name = "plain_code", length = 128)
+    private String plainCode;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
