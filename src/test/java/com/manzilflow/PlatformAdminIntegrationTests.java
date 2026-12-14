@@ -7,12 +7,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.manzilflow.customer.entity.OtpPurpose;
 import com.manzilflow.customer.service.OtpChallengeService;
 import com.manzilflow.security.service.JwtService;
+import com.manzilflow.security.service.LoginSecurityService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -50,6 +52,10 @@ class PlatformAdminIntegrationTests {
 
     @Autowired
     private JwtService jwtService;
+
+    // Its PostgreSQL upsert does not run on H2.
+    @MockitoBean
+    private LoginSecurityService loginSecurityService;
 
     @Test
     void ownerSignsInByPhoneAndRunsACompany() throws Exception {
