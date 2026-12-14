@@ -1,5 +1,6 @@
 package com.manzilflow.config.security;
 
+import jakarta.servlet.DispatcherType;
 import java.util.Arrays;
 import java.util.List;
 
@@ -35,6 +36,8 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        // Otherwise a server error turns into 401 and signs the user out.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/v1/health", "/actuator/health",
                                 "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/verify-login",
