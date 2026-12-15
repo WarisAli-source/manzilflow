@@ -31,6 +31,8 @@ public class NotificationService {
     private final RestClient restClient = RestClient.create();
     private final boolean emailEnabled;
     private final String emailFrom;
+    private final String brevoApiKey;
+    private final RestClient brevoClient;
     private final boolean smsEnabled;
     private final String twilioAccountSid;
     private final String twilioAuthToken;
@@ -42,6 +44,7 @@ public class NotificationService {
             InAppNotificationService inAppNotificationService,
             @Value("${app.notifications.email-enabled:false}") boolean emailEnabled,
             @Value("${app.notifications.email-from:}") String emailFrom,
+            @Value("${app.notifications.brevo-api-key:}") String brevoApiKey,
             @Value("${app.notifications.sms-enabled:false}") boolean smsEnabled,
             @Value("${app.notifications.twilio-account-sid:}") String twilioAccountSid,
             @Value("${app.notifications.twilio-auth-token:}") String twilioAuthToken,
@@ -51,6 +54,13 @@ public class NotificationService {
         this.inAppNotificationService = inAppNotificationService;
         this.emailEnabled = emailEnabled;
         this.emailFrom = emailFrom;
+        this.brevoApiKey = brevoApiKey;
+        java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(5)).build();
+        org.springframework.http.client.JdkClientHttpRequestFactory factory =
+                new org.springframework.http.client.JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(java.time.Duration.ofSeconds(10));
+        this.brevoClient = RestClient.builder().requestFactory(factory).build();
         this.smsEnabled = smsEnabled;
         this.twilioAccountSid = twilioAccountSid;
         this.twilioAuthToken = twilioAuthToken;
@@ -83,16 +93,7 @@ public class NotificationService {
         if (!emailEnabled) {
             throw new IllegalStateException("Sensitive email delivery is not enabled");
         }
-        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null || emailFrom.isBlank()) {
-            throw new IllegalStateException("Email provider is enabled but not configured");
-        }
-        SimpleMailMessage mail = new SimpleMailMessage();
-        mail.setFrom(emailFrom);
-        mail.setTo(email);
-        mail.setSubject("Your ManzilFlow sign-in code");
-        mail.setText(message);
-        mailSender.send(mail);
+        sendMail(email, "Your ManzilFlow sign-in code", message);
     }
 
     @Scheduled(fixedDelayString = "${app.notifications.retry-delay-ms:600000}")
@@ -155,15 +156,35 @@ public class NotificationService {
     }
 
     private void sendEmail(NotificationRequestedEvent event) {
+        sendMail(event.email(), event.subject(), event.message());
+    }
+
+    private void sendMail(String to, String subject, String text) {
+        if (emailFrom.isBlank()) {
+            throw new IllegalStateException("Email provider is enabled but not configured");
+        }
+        if (!brevoApiKey.isBlank()) {
+            // HTTPS API (port 443): works on hosts that block SMTP, e.g. Render free tier
+            java.util.Map<String, Object> body = java.util.Map.of(
+                    "sender", java.util.Map.of("email", emailFrom, "name", "ManzilFlow"),
+                    "to", java.util.List.of(java.util.Map.of("email", to)),
+                    "subject", subject,
+                    "textContent", text);
+            brevoClient.post().uri("https://api.brevo.com/v3/smtp/email")
+                    .header("api-key", brevoApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body).retrieve().toBodilessEntity();
+            return;
+        }
         JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null || emailFrom.isBlank()) {
+        if (mailSender == null) {
             throw new IllegalStateException("Email provider is enabled but not configured");
         }
         SimpleMailMessage mail = new SimpleMailMessage();
         mail.setFrom(emailFrom);
-        mail.setTo(event.email());
-        mail.setSubject(event.subject());
-        mail.setText(event.message());
+        mail.setTo(to);
+        mail.setSubject(subject);
+        mail.setText(text);
         mailSender.send(mail);
     }
 
