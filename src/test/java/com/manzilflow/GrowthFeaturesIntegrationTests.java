@@ -115,7 +115,7 @@ class GrowthFeaturesIntegrationTests {
         MockMultipartFile csv = new MockMultipartFile("file", "d.csv", "text/csv",
                 ("code,first,last,phone,licence,expiry\nX1,A,B,+14155550199,L9," + soon + "\n").getBytes());
         // The plan allows one driver, so the import row is refused and reported.
-        String result = send(admin, multipart("/api/v1/import/drivers").file(csv))
+        String result = mockMvc.perform(multipart("/api/v1/import/drivers").file(csv).header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertTrue(result.contains("\"imported\":0"));
         String export = send(admin, get("/api/v1/export/drivers")).andExpect(status().isOk())
