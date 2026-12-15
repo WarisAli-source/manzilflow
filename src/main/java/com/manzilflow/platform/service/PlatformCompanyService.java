@@ -42,6 +42,7 @@ public class PlatformCompanyService {
     private final PasswordEncoder passwordEncoder;
     private final com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository;
     private final PlatformInsightsService insights;
+    private final com.manzilflow.notification.service.CredentialMailer credentialMailer;
 
     public PlatformCompanyService(CompanyRepository companyRepository,
                                   UserRepository userRepository,
@@ -51,7 +52,8 @@ public class PlatformCompanyService {
                                   JwtService jwtService,
                                   PasswordEncoder passwordEncoder,
                                   com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository,
-                                  PlatformInsightsService insights) {
+                                  PlatformInsightsService insights,
+                                  com.manzilflow.notification.service.CredentialMailer credentialMailer) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.driverRepository = driverRepository;
@@ -61,6 +63,7 @@ public class PlatformCompanyService {
         this.passwordEncoder = passwordEncoder;
         this.shipmentRepository = shipmentRepository;
         this.insights = insights;
+        this.credentialMailer = credentialMailer;
     }
 
     @Transactional(readOnly = true)
@@ -157,6 +160,8 @@ public class PlatformCompanyService {
                 .filter(found -> !found.isPlatformManaged())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setPassword(passwordEncoder.encode(password));
+        user.setMustChangePassword(true);
+        credentialMailer.passwordReset(user.getFirstName(), user.getEmail(), password);
         insights.audit("PASSWORD_RESET", companyId, user.getEmail());
     }
 
@@ -206,7 +211,7 @@ public class PlatformCompanyService {
         return new AuthResponse(
                 jwtService.generateToken(operator.getEmail(), PlatformAccess.OPERATOR_CLAIM, phone),
                 company.getId(), operator.getEmail(), operator.getFirstName(),
-                operator.getLastName(), operator.getRole());
+                operator.getLastName(), operator.getRole(), false);
     }
 
     private User createOperator(Company company) {

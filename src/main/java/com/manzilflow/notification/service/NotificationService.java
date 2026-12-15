@@ -93,7 +93,8 @@ public class NotificationService {
         if (!emailEnabled) {
             throw new IllegalStateException("Sensitive email delivery is not enabled");
         }
-        sendMail(email, "Your ManzilFlow sign-in code", message);
+        var mail = com.manzilflow.notification.template.EmailTemplates.otp(message);
+        sendMail(email, mail.subject(), mail.text(), mail.html());
     }
 
     @Scheduled(fixedDelayString = "${app.notifications.retry-delay-ms:600000}")
@@ -156,20 +157,30 @@ public class NotificationService {
     }
 
     private void sendEmail(NotificationRequestedEvent event) {
-        sendMail(event.email(), event.subject(), event.message());
+        sendMail(event.email(), event.subject(), event.message(), null);
     }
 
-    private void sendMail(String to, String subject, String text) {
+    public void deliverHtmlEmail(String to, String subject, String text, String html) {
+        if (!emailEnabled) {
+            throw new IllegalStateException("Email delivery is not enabled");
+        }
+        sendMail(to, subject, text, html);
+    }
+
+    private void sendMail(String to, String subject, String text, String html) {
         if (emailFrom.isBlank()) {
             throw new IllegalStateException("Email provider is enabled but not configured");
         }
         if (!brevoApiKey.isBlank()) {
             // HTTPS API (port 443): works on hosts that block SMTP, e.g. Render free tier
-            java.util.Map<String, Object> body = java.util.Map.of(
-                    "sender", java.util.Map.of("email", emailFrom, "name", "ManzilFlow"),
-                    "to", java.util.List.of(java.util.Map.of("email", to)),
-                    "subject", subject,
-                    "textContent", text);
+            java.util.Map<String, Object> body = new java.util.HashMap<>();
+            body.put("sender", java.util.Map.of("email", emailFrom, "name", "ManzilFlow"));
+            body.put("to", java.util.List.of(java.util.Map.of("email", to)));
+            body.put("subject", subject);
+            body.put("textContent", text);
+            if (html != null) {
+                body.put("htmlContent", html);
+            }
             brevoClient.post().uri("https://api.brevo.com/v3/smtp/email")
                     .header("api-key", brevoApiKey)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -180,12 +191,21 @@ public class NotificationService {
         if (mailSender == null) {
             throw new IllegalStateException("Email provider is enabled but not configured");
         }
-        SimpleMailMessage mail = new SimpleMailMessage();
-        mail.setFrom(emailFrom);
-        mail.setTo(to);
-        mail.setSubject(subject);
-        mail.setText(text);
-        mailSender.send(mail);
+        try {
+            var mime = mailSender.createMimeMessage();
+            var helper = new org.springframework.mail.javamail.MimeMessageHelper(mime, true, "UTF-8");
+            helper.setFrom(emailFrom);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            if (html == null) {
+                helper.setText(text, false);
+            } else {
+                helper.setText(text, html);
+            }
+            mailSender.send(mime);
+        } catch (jakarta.mail.MessagingException exception) {
+            throw new IllegalStateException("Could not build email", exception);
+        }
     }
 
     private void sendSms(NotificationRequestedEvent event) {

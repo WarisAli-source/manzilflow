@@ -73,6 +73,7 @@ public class CustomerAccountService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final ApplicationEventPublisher eventPublisher;
+    private final com.manzilflow.notification.service.CredentialMailer credentialMailer;
     private final OtpChallengeService otpChallengeService;
     private final CustomerDeliveryOtpService customerDeliveryOtpService;
     private final LoginSecurityService loginSecurityService;
@@ -89,6 +90,7 @@ public class CustomerAccountService {
                                   PasswordEncoder passwordEncoder,
                                   JwtService jwtService,
                                   ApplicationEventPublisher eventPublisher,
+                                  com.manzilflow.notification.service.CredentialMailer credentialMailer,
                                   OtpChallengeService otpChallengeService,
                                   CustomerDeliveryOtpService customerDeliveryOtpService,
                                   LoginSecurityService loginSecurityService,
@@ -104,6 +106,7 @@ public class CustomerAccountService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.eventPublisher = eventPublisher;
+        this.credentialMailer = credentialMailer;
         this.otpChallengeService = otpChallengeService;
         this.customerDeliveryOtpService = customerDeliveryOtpService;
         this.loginSecurityService = loginSecurityService;
@@ -358,6 +361,10 @@ public class CustomerAccountService {
                 "shipment-invitation", normalizePhone(shipment.getCustomerPhone()),
                 "Use this one-time code to link shipment " + shipment.getShipmentNumber()
                         + " to your ManzilFlow account: " + token));
+        if (shipment.getCustomerEmail() != null) {
+            credentialMailer.shipmentInvitation(shipment.getCustomerEmail(),
+                    shipment.getCompany().getName(), shipment.getShipmentNumber(), token);
+        }
         log.info("event=shipment.invitation.issued requestId={} actorId={} shipmentId={} "
                         + "invitationId={} expiresAt={}",
                 MDC.get("requestId"), actor.getId(), shipment.getId(), invitation.getId(),
