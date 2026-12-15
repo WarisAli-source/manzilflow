@@ -44,6 +44,9 @@ public class Company extends BaseEntity {
     @Column(name = "monthly_price", precision = 12, scale = 2)
     private java.math.BigDecimal monthlyPrice;
 
+    @Column(name = "plan_paid_until")
+    private java.time.LocalDate planPaidUntil;
+
     @Column(name = "brand_color", length = 7)
     private String brandColor;
 

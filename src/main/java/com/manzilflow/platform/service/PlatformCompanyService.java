@@ -41,6 +41,7 @@ public class PlatformCompanyService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository;
+    private final PlatformInsightsService insights;
 
     public PlatformCompanyService(CompanyRepository companyRepository,
                                   UserRepository userRepository,
@@ -49,7 +50,8 @@ public class PlatformCompanyService {
                                   AuthService authService,
                                   JwtService jwtService,
                                   PasswordEncoder passwordEncoder,
-                                  com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository) {
+                                  com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository,
+                                  PlatformInsightsService insights) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.driverRepository = driverRepository;
@@ -58,6 +60,7 @@ public class PlatformCompanyService {
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
         this.shipmentRepository = shipmentRepository;
+        this.insights = insights;
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +92,7 @@ public class PlatformCompanyService {
         company.setMaxDrivers(request.maxDrivers());
         company.setMaxShipmentsPerMonth(request.maxShipmentsPerMonth());
         company.setMonthlyPrice(request.monthlyPrice());
+        insights.audit("PLAN_CHANGED", companyId, company.getPlanName() + ", drivers " + request.maxDrivers() + ", shipments " + request.maxShipmentsPerMonth());
         return CompanySummary.from(companyRepository.save(company));
     }
 
@@ -111,7 +115,11 @@ public class PlatformCompanyService {
                             company.getMaxDrivers(), company.getMaxShipmentsPerMonth(),
                             driverRepository.countByCompanyAndActiveTrue(company), recent,
                             shipmentRepository.countByCompany(company), last,
-                            company.isActive() && recent == 0);
+                            company.isActive() && recent == 0, company.getEmail(),
+                            company.getPhone(), company.getCreatedAt(), company.getPlanPaidUntil(),
+                            userRepository.findAllByCompany(company).stream()
+                                    .filter(u -> !u.isPlatformManaged()).count(),
+                            vehicleRepository.findAllByCompany(company).size());
                 }).toList();
         return new PlatformDtos.PlatformOverview(items.size(),
                 items.stream().filter(PlatformDtos.CompanyOverview::active).count(),
@@ -128,6 +136,7 @@ public class PlatformCompanyService {
     @Transactional
     public CompanySummary create(RegisterCompanyRequest request) {
         AuthResponse admin = authService.registerCompany(request);
+        insights.audit("COMPANY_CREATED", admin.companyId(), request.companyName());
         return CompanySummary.from(find(admin.companyId()));
     }
 
@@ -143,10 +152,20 @@ public class PlatformCompanyService {
     }
 
     @Transactional
+    public void resetPassword(Long companyId, Long userId, String password) {
+        User user = userRepository.findByIdAndCompany(userId, find(companyId))
+                .filter(found -> !found.isPlatformManaged())
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        user.setPassword(passwordEncoder.encode(password));
+        insights.audit("PASSWORD_RESET", companyId, user.getEmail());
+    }
+
+    @Transactional
     public CompanySummary setCompanyActive(Long companyId, boolean active) {
         Company company = find(companyId);
         company.setActive(active);
         log.info("event=platform.company.status companyId={} active={}", companyId, active);
+        insights.audit("COMPANY_" + (active ? "ACTIVATED" : "DEACTIVATED"), companyId, company.getName());
         return CompanySummary.from(companyRepository.save(company));
     }
 
@@ -156,6 +175,7 @@ public class PlatformCompanyService {
                 .filter(found -> !found.isPlatformManaged())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setEnabled(active);
+        insights.audit("USER_" + (active ? "ENABLED" : "DISABLED"), companyId, user.getEmail());
     }
 
     @Transactional
@@ -163,6 +183,7 @@ public class PlatformCompanyService {
         driverRepository.findByIdAndCompany(driverId, find(companyId))
                 .orElseThrow(() -> new ResourceNotFoundException("Driver not found"))
                 .setActive(active);
+        insights.audit("DRIVER_" + (active ? "ACTIVATED" : "DEACTIVATED"), companyId, "driver " + driverId);
     }
 
     @Transactional
@@ -170,6 +191,7 @@ public class PlatformCompanyService {
         vehicleRepository.findByIdAndCompany(vehicleId, find(companyId))
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found"))
                 .setActive(active);
+        insights.audit("VEHICLE_" + (active ? "ACTIVATED" : "DEACTIVATED"), companyId, "vehicle " + vehicleId);
     }
 
     /** Returns a company-admin session so every existing company screen and API works. */
@@ -180,6 +202,7 @@ public class PlatformCompanyService {
                 .orElseGet(() -> createOperator(company));
         String phone = platformPrincipal.substring(PlatformAccess.PRINCIPAL_PREFIX.length());
         log.info("event=platform.session.opened companyId={}", companyId);
+        insights.audit("SESSION_OPENED", companyId, company.getName());
         return new AuthResponse(
                 jwtService.generateToken(operator.getEmail(), PlatformAccess.OPERATOR_CLAIM, phone),
                 company.getId(), operator.getEmail(), operator.getFirstName(),

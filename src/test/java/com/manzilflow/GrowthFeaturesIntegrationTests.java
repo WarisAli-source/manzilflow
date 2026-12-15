@@ -112,6 +112,16 @@ class GrowthFeaturesIntegrationTests {
         send(admin, put("/api/v1/company/branding"), "{\"brandColor\":\"red\"}")
                 .andExpect(status().isBadRequest());
 
+        send(owner, post("/api/v1/platform/companies/" + companyId + "/payments"),
+                "{\"amount\":999,\"months\":2,\"method\":\"UPI\"}").andExpect(status().isOk());
+        send(owner, post("/api/v1/platform/announcements"),
+                "{\"message\":\"Maintenance tonight\",\"severity\":\"WARNING\",\"days\":2}")
+                .andExpect(status().isOk());
+        send(admin, get("/api/v1/announcements/active")).andExpect(jsonPath("$.length()").value(1));
+        send(owner, get("/api/v1/platform/analytics")).andExpect(jsonPath("$.shipments").value(1))
+                .andExpect(jsonPath("$.daily.length()").value(30));
+        send(owner, get("/api/v1/platform/audit")).andExpect(jsonPath("$[0].action").exists());
+
         MockMultipartFile csv = new MockMultipartFile("file", "d.csv", "text/csv",
                 ("code,first,last,phone,licence,expiry\nX1,A,B,+14155550199,L9," + soon + "\n").getBytes());
         // The plan allows one driver, so the import row is refused and reported.

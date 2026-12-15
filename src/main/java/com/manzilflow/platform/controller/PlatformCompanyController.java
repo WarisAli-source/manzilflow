@@ -41,6 +41,17 @@ public class PlatformCompanyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(companyService.create(request));
     }
 
+    @PutMapping("/{id}/users/{userId}/password")
+    public ResponseEntity<Void> resetPassword(@PathVariable Long id, @PathVariable Long userId,
+                                              @RequestBody java.util.Map<String, String> body) {
+        String password = body.get("password");
+        if (password == null || password.length() < 8) {
+            throw new IllegalArgumentException("Password must be at least 8 characters");
+        }
+        companyService.resetPassword(id, userId, password);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/overview")
     public PlatformDtos.PlatformOverview overview() {
         return companyService.overview();
