@@ -12,6 +12,7 @@ import com.manzilflow.company.entity.Company;
 import com.manzilflow.company.repository.CompanyRepository;
 import com.manzilflow.driver.dto.response.DriverResponse;
 import com.manzilflow.driver.repository.DriverRepository;
+import com.manzilflow.platform.dto.PlatformDtos;
 import com.manzilflow.platform.dto.PlatformDtos.CompanyDetail;
 import com.manzilflow.platform.dto.PlatformDtos.CompanySummary;
 import com.manzilflow.security.service.JwtService;
