@@ -51,7 +51,9 @@ public final class PlatformDtos {
                                   java.math.BigDecimal monthlyPrice, Integer maxDrivers,
                                   Integer maxShipmentsPerMonth, long activeDrivers,
                                   long shipmentsLast30Days, long totalShipments,
-                                  Instant lastShipmentAt, boolean dormant) {}
+                                  Instant lastShipmentAt, boolean dormant, String email,
+                                  String phone, Instant createdAt, java.time.LocalDate paidUntil,
+                                  long users, long vehicles) {}
 
     public record PlatformOverview(long companies, long activeCompanies, long dormantCompanies,
                                    long shipmentsLast30Days, java.math.BigDecimal monthlyRecurring,
