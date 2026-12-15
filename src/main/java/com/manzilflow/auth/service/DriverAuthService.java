@@ -119,7 +119,7 @@ public class DriverAuthService {
                 user.getId(), user.getCompany().getId());
         return new AuthResponse(jwtService.generateToken(user.getEmail()),
                 user.getCompany().getId(), user.getEmail(), user.getFirstName(),
-                user.getLastName(), user.getRole());
+                user.getLastName(), user.getRole(), user.isMustChangePassword());
     }
 
     /* A number shared by two active drivers is ambiguous, so it cannot sign in. */

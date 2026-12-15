@@ -1,6 +1,7 @@
 package com.manzilflow.user.service;
 
 
+import com.manzilflow.notification.service.CredentialMailer;
 import com.manzilflow.notification.service.InAppNotificationService;
 import com.manzilflow.user.dto.request.CreateUserRequest;
 import com.manzilflow.user.dto.request.UpdateUserRequest;
@@ -29,15 +30,18 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final DriverRepository driverRepository;
     private final InAppNotificationService inAppNotificationService;
+    private final CredentialMailer credentialMailer;
 
     public UserService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
                        DriverRepository driverRepository,
-                       InAppNotificationService inAppNotificationService) {
+                       InAppNotificationService inAppNotificationService,
+                       CredentialMailer credentialMailer) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.driverRepository = driverRepository;
         this.inAppNotificationService = inAppNotificationService;
+        this.credentialMailer = credentialMailer;
     }
 
     @Transactional(readOnly = true)
@@ -69,7 +73,11 @@ public class UserService {
         }
         user.setDriver(driver);
         user.setEnabled(true);
+        user.setMustChangePassword(true);
         user = userRepository.save(user);
+        credentialMailer.welcome(user.getFirstName(), user.getCompany().getName(),
+                user.getRole().name().replace('_', ' ').toLowerCase(Locale.ROOT),
+                user.getEmail(), request.password());
         inAppNotificationService.notifyUser(user, "Welcome to the team",
                 "You have been added to " + user.getCompany().getName() + " as "
                         + user.getRole().name().replace('_', ' ').toLowerCase(Locale.ROOT) + ".",
@@ -92,6 +100,8 @@ public class UserService {
         user.setEmail(email);
         if (request.password() != null && !request.password().isBlank()) {
             user.setPassword(passwordEncoder.encode(request.password()));
+            user.setMustChangePassword(true);
+            credentialMailer.passwordReset(user.getFirstName(), email, request.password());
         }
         user.setRole(request.role());
         user.setEnabled(request.enabled());

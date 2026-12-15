@@ -3,6 +3,7 @@ package com.manzilflow.notification.service;
 import com.manzilflow.notification.event.NotificationRequestedEvent;
 import com.manzilflow.customer.event.SensitiveSmsRequestedEvent;
 import com.manzilflow.customer.event.SensitiveEmailRequestedEvent;
+import com.manzilflow.notification.event.HtmlEmailRequestedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -53,6 +54,17 @@ public class NotificationEventListener {
             notificationService.deliverSensitiveEmail(event.email(), event.message());
         } catch (RuntimeException exception) {
             logger.error("event=sensitive_email.failed type={} errorType={}",
+                    event.eventType(), exception.getClass().getSimpleName());
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onHtmlEmailRequested(HtmlEmailRequestedEvent event) {
+        try {
+            notificationService.deliverHtmlEmail(
+                    event.to(), event.subject(), event.text(), event.html());
+        } catch (RuntimeException exception) {
+            logger.error("event=html_email.failed type={} errorType={}",
                     event.eventType(), exception.getClass().getSimpleName());
         }
     }

@@ -8,5 +8,6 @@ public record AuthResponse(
         String email,
         String firstName,
         String lastName,
-        Role role
+        Role role,
+        boolean mustChangePassword
 ) {}
