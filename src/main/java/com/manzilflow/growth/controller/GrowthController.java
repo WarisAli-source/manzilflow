@@ -85,12 +85,14 @@ public class GrowthController {
     }
 
     @GetMapping("/expenses")
+    @org.springframework.transaction.annotation.Transactional
     @PreAuthorize(STAFF)
     public List<ExpenseView> expenses(Authentication auth) {
         return service.expenses(auth).stream().map(ExpenseView::of).toList();
     }
 
     @PostMapping("/expenses")
+    @org.springframework.transaction.annotation.Transactional
     @PreAuthorize(STAFF)
     public ExpenseView addExpense(Authentication auth, @RequestBody ExpenseBody body) {
         return ExpenseView.of(service.addExpense(auth, body));
@@ -142,18 +144,21 @@ public class GrowthController {
     }
 
     @GetMapping("/claims")
+    @org.springframework.transaction.annotation.Transactional
     @PreAuthorize(STAFF)
     public List<ClaimView> claims(Authentication auth) {
         return service.claims(auth).stream().map(ClaimView::of).toList();
     }
 
     @PostMapping("/claims")
+    @org.springframework.transaction.annotation.Transactional
     @PreAuthorize(STAFF)
     public ClaimView openClaim(Authentication auth, @RequestBody ClaimBody body) {
         return ClaimView.of(service.openClaim(auth, body));
     }
 
     @PatchMapping("/claims/{id}")
+    @org.springframework.transaction.annotation.Transactional
     @PreAuthorize("hasRole('COMPANY_ADMIN')")
     public ClaimView decide(Authentication auth, @PathVariable Long id,
                             @RequestBody ClaimDecision body) {
