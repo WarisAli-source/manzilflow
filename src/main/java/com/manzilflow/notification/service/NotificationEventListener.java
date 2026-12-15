@@ -14,9 +14,12 @@ public class NotificationEventListener {
 
     private static final Logger logger = LoggerFactory.getLogger(NotificationEventListener.class);
     private final NotificationService notificationService;
+    private final OtpEmailResolver otpEmailResolver;
 
-    public NotificationEventListener(NotificationService notificationService) {
+    public NotificationEventListener(NotificationService notificationService,
+                                     OtpEmailResolver otpEmailResolver) {
         this.notificationService = notificationService;
+        this.otpEmailResolver = otpEmailResolver;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -27,6 +30,16 @@ public class NotificationEventListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSensitiveSmsRequested(SensitiveSmsRequestedEvent event) {
         try {
+            var email = otpEmailResolver.emailFor(event.eventType(), event.phoneNumber());
+            if (email.isPresent()) {
+                try {
+                    notificationService.deliverSensitiveEmail(email.get(), event.message());
+                    return;
+                } catch (RuntimeException emailFailure) {
+                    logger.warn("event=sensitive_sms.email_failed_fallback type={} errorType={}",
+                            event.eventType(), emailFailure.getClass().getSimpleName());
+                }
+            }
             notificationService.deliverSensitiveSms(event.phoneNumber(), event.message());
         } catch (RuntimeException exception) {
             logger.error("event=sensitive_sms.failed type={} errorType={}",
