@@ -204,6 +204,18 @@ public class ShipmentService {
     public ShipmentResponse create(Authentication authentication,
                                    CreateShipmentRequest request) {
         User user = currentUser(authentication);
+        Company planCompany = user.getCompany();
+        if (planCompany.getMaxShipmentsPerMonth() != null) {
+            Instant monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
+                    .atStartOfDay().toInstant(ZoneOffset.UTC);
+            if (shipmentRepository.countByCompanyAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                    planCompany, monthStart, Instant.now().plusSeconds(60))
+                    >= planCompany.getMaxShipmentsPerMonth()) {
+                throw new DataConflictException("Your plan allows "
+                        + planCompany.getMaxShipmentsPerMonth()
+                        + " shipments a month. Ask ManzilFlow to upgrade your plan.");
+            }
+        }
         Shipment shipment = new Shipment();
         shipment.setShipmentNumber(shipmentNumberGenerator.next());
         shipment.setCustomerName(request.customerName().trim());

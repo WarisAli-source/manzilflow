@@ -16,6 +16,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
+    @Query("select coalesce(sum(i.totalAmount), 0) from Invoice i "
+            + "where i.company = :company and i.shipment.assignedVehicle = :vehicle")
+    BigDecimal sumTotalByVehicle(@Param("company") Company company,
+                                 @Param("vehicle") com.manzilflow.vehicle.entity.Vehicle vehicle);
+
+    List<Invoice> findAllByCompanyAndInvoiceDateBetween(Company company,
+                                                        java.time.LocalDate from,
+                                                        java.time.LocalDate to);
+
     List<Invoice> findAllByCompanyOrderByCreatedAtDesc(Company company);
     Optional<Invoice> findByIdAndCompany(Long id, Company company);
     Optional<Invoice> findByShipmentAndCompany(Shipment shipment, Company company);

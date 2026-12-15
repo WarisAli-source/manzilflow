@@ -53,6 +53,11 @@ public interface ShipmentRepository extends JpaRepository<Shipment, Long>,
                                                    @Param("company") Company company);
     Optional<Shipment> findByShipmentNumber(String shipmentNumber);
     long countByCompany(Company company);
+
+    long countByCompanyAndAssignedDriverAndStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
+            Company company, Driver driver, ShipmentStatus status, Instant start, Instant end);
+
+    java.util.Optional<Shipment> findFirstByCompanyOrderByCreatedAtDesc(Company company);
     long countByCompanyAndStatus(Company company, ShipmentStatus status);
     long countByCompanyAndStatusIn(Company company, List<ShipmentStatus> statuses);
     long countByCompanyAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(

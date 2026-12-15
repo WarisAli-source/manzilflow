@@ -31,4 +31,25 @@ public class Company extends BaseEntity {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    @Column(name = "plan_name", nullable = false, length = 30)
+    private String planName = "STANDARD";
+
+    @Column(name = "max_drivers")
+    private Integer maxDrivers;
+
+    @Column(name = "max_shipments_per_month")
+    private Integer maxShipmentsPerMonth;
+
+    @Column(name = "monthly_price", precision = 12, scale = 2)
+    private java.math.BigDecimal monthlyPrice;
+
+    @Column(name = "brand_color", length = 7)
+    private String brandColor;
+
+    @Column(name = "logo_storage_name")
+    private String logoStorageName;
+
+    @Column(name = "driver_trip_rate", precision = 12, scale = 2)
+    private java.math.BigDecimal driverTripRate;
 }

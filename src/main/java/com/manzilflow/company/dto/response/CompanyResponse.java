@@ -9,7 +9,12 @@ public record CompanyResponse(
         String phone,
         String gstNumber,
         String address,
-        boolean active
+        boolean active,
+        String planName,
+        Integer maxDrivers,
+        Integer maxShipmentsPerMonth,
+        String brandColor,
+        boolean hasLogo
 ) {
     public static CompanyResponse from(Company company) {
         return new CompanyResponse(
@@ -19,7 +24,12 @@ public record CompanyResponse(
                 company.getPhone(),
                 company.getGstNumber(),
                 company.getAddress(),
-                company.isActive()
+                company.isActive(),
+                company.getPlanName(),
+                company.getMaxDrivers(),
+                company.getMaxShipmentsPerMonth(),
+                company.getBrandColor(),
+                company.getLogoStorageName() != null
         );
     }
 }

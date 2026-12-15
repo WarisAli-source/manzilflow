@@ -1,5 +1,6 @@
 package com.manzilflow.platform.dto;
 
+import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.List;
 
@@ -39,6 +40,22 @@ public final class PlatformDtos {
                     company.isActive(), company.getCreatedAt());
         }
     }
+
+    public record PlanRequest(
+            @NotBlank @Size(max = 30) String planName,
+            @Min(1) Integer maxDrivers,
+            @Min(1) Integer maxShipmentsPerMonth,
+            @DecimalMin("0.0") java.math.BigDecimal monthlyPrice) {}
+
+    public record CompanyOverview(Long id, String name, boolean active, String planName,
+                                  java.math.BigDecimal monthlyPrice, Integer maxDrivers,
+                                  Integer maxShipmentsPerMonth, long activeDrivers,
+                                  long shipmentsLast30Days, long totalShipments,
+                                  Instant lastShipmentAt, boolean dormant) {}
+
+    public record PlatformOverview(long companies, long activeCompanies, long dormantCompanies,
+                                   long shipmentsLast30Days, java.math.BigDecimal monthlyRecurring,
+                                   List<CompanyOverview> items) {}
 
     public record CompanyDetail(CompanySummary company, List<UserResponse> users,
                                 List<DriverResponse> drivers, List<VehicleResponse> vehicles) {}

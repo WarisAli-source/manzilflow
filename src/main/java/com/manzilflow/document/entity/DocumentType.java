@@ -4,5 +4,6 @@ public enum DocumentType {
     PICKUP_PROOF,
     DELIVERY_PROOF,
     SIGNATURE,
-    INVOICE
+    INVOICE,
+    CLAIM_PHOTO
 }
