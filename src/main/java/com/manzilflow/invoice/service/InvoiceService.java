@@ -323,7 +323,17 @@ public class InvoiceService {
 
     /* A storage outage must not block billing; the PDF is rebuilt on the next download. */
     private byte[] storePdf(Invoice invoice) {
-        byte[] content = pdfRenderer.render(invoice, paymentRepository.sumAmountByInvoice(invoice));
+        byte[] logo = null;
+        if (invoice.getCompany().getLogoStorageName() != null) {
+            try {
+                logo = storage.load(invoice.getCompany().getId(),
+                        invoice.getCompany().getLogoStorageName()).getContentAsByteArray();
+            } catch (DocumentStorageException | IOException exception) {
+                log.warn("event=invoice.logo.unavailable invoiceId={}", invoice.getId());
+            }
+        }
+        byte[] content = pdfRenderer.render(
+                invoice, paymentRepository.sumAmountByInvoice(invoice), logo);
         Long companyId = invoice.getCompany().getId();
         String previous = invoice.getPdfStorageName();
         try {

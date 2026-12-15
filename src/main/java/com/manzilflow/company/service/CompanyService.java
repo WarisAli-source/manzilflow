@@ -20,8 +20,15 @@ public class CompanyService {
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
 
+    private final com.manzilflow.document.service.DocumentStorage storage;
+    private final com.manzilflow.document.service.DocumentFileValidator fileValidator;
+
     public CompanyService(CompanyRepository companyRepository,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          com.manzilflow.document.service.DocumentStorage storage,
+                          com.manzilflow.document.service.DocumentFileValidator fileValidator) {
+        this.storage = storage;
+        this.fileValidator = fileValidator;
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
     }
@@ -46,6 +53,49 @@ public class CompanyService {
         company.setGstNumber(request.gstNumber());
         company.setAddress(request.address());
         return CompanyResponse.from(companyRepository.save(company));
+    }
+
+    @Transactional
+    public CompanyResponse setBranding(Authentication authentication, String color) {
+        Company company = currentCompany(authentication);
+        if (color != null && !color.isBlank() && !color.matches("#[0-9a-fA-F]{6}")) {
+            throw new IllegalArgumentException("Brand colour must look like #1a2b3c");
+        }
+        company.setBrandColor(color == null || color.isBlank() ? null : color.toLowerCase());
+        return CompanyResponse.from(companyRepository.save(company));
+    }
+
+    @Transactional
+    public CompanyResponse setLogo(Authentication authentication,
+                                   org.springframework.web.multipart.MultipartFile file) {
+        Company company = currentCompany(authentication);
+        var validated = fileValidator.validate(file);
+        if (validated.extension().equals(".pdf")) {
+            throw new IllegalArgumentException("The logo must be a JPG or PNG image");
+        }
+        String previous = company.getLogoStorageName();
+        company.setLogoStorageName(storage.store(
+                company.getId(), validated.extension(), validated.content()));
+        companyRepository.save(company);
+        if (previous != null) {
+            storage.delete(company.getId(), previous);
+        }
+        return CompanyResponse.from(company);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] logo(Authentication authentication) {
+        Company company = currentCompany(authentication);
+        if (company.getLogoStorageName() == null) {
+            throw new com.manzilflow.common.exception.ResourceNotFoundException("No logo uploaded");
+        }
+        try {
+            return storage.load(company.getId(), company.getLogoStorageName())
+                    .getContentAsByteArray();
+        } catch (java.io.IOException exception) {
+            throw new com.manzilflow.document.exception.DocumentStorageException(
+                    "Logo is unavailable", exception);
+        }
     }
 
     private Company currentCompany(Authentication authentication) {

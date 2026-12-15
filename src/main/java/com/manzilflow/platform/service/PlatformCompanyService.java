@@ -39,6 +39,7 @@ public class PlatformCompanyService {
     private final AuthService authService;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository;
 
     public PlatformCompanyService(CompanyRepository companyRepository,
                                   UserRepository userRepository,
@@ -46,7 +47,8 @@ public class PlatformCompanyService {
                                   VehicleRepository vehicleRepository,
                                   AuthService authService,
                                   JwtService jwtService,
-                                  PasswordEncoder passwordEncoder) {
+                                  PasswordEncoder passwordEncoder,
+                                  com.manzilflow.shipment.repository.ShipmentRepository shipmentRepository) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.driverRepository = driverRepository;
@@ -54,6 +56,7 @@ public class PlatformCompanyService {
         this.authService = authService;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
+        this.shipmentRepository = shipmentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -76,6 +79,48 @@ public class PlatformCompanyService {
                         .map(DriverResponse::from).toList(),
                 vehicleRepository.findAllByCompany(company).stream()
                         .map(VehicleResponse::from).toList());
+    }
+
+    @Transactional
+    public CompanySummary setPlan(Long companyId, PlatformDtos.PlanRequest request) {
+        Company company = find(companyId);
+        company.setPlanName(request.planName().trim().toUpperCase(java.util.Locale.ROOT));
+        company.setMaxDrivers(request.maxDrivers());
+        company.setMaxShipmentsPerMonth(request.maxShipmentsPerMonth());
+        company.setMonthlyPrice(request.monthlyPrice());
+        return CompanySummary.from(companyRepository.save(company));
+    }
+
+    @Transactional(readOnly = true)
+    public PlatformDtos.PlatformOverview overview() {
+        java.time.Instant now = java.time.Instant.now();
+        java.time.Instant since = now.minus(java.time.Duration.ofDays(30));
+        List<PlatformDtos.CompanyOverview> items = companyRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(Company::getName,
+                        String.CASE_INSENSITIVE_ORDER))
+                .map(company -> {
+                    long recent = shipmentRepository
+                            .countByCompanyAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                                    company, since, now.plusSeconds(60));
+                    java.time.Instant last = shipmentRepository
+                            .findFirstByCompanyOrderByCreatedAtDesc(company)
+                            .map(com.manzilflow.shipment.entity.Shipment::getCreatedAt).orElse(null);
+                    return new PlatformDtos.CompanyOverview(company.getId(), company.getName(),
+                            company.isActive(), company.getPlanName(), company.getMonthlyPrice(),
+                            company.getMaxDrivers(), company.getMaxShipmentsPerMonth(),
+                            driverRepository.countByCompanyAndActiveTrue(company), recent,
+                            shipmentRepository.countByCompany(company), last,
+                            company.isActive() && recent == 0);
+                }).toList();
+        return new PlatformDtos.PlatformOverview(items.size(),
+                items.stream().filter(PlatformDtos.CompanyOverview::active).count(),
+                items.stream().filter(PlatformDtos.CompanyOverview::dormant).count(),
+                items.stream().mapToLong(PlatformDtos.CompanyOverview::shipmentsLast30Days).sum(),
+                items.stream().filter(PlatformDtos.CompanyOverview::active)
+                        .map(PlatformDtos.CompanyOverview::monthlyPrice)
+                        .filter(java.util.Objects::nonNull)
+                        .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add),
+                items);
     }
 
     /** Same rules as self sign-up; the first admin's token is deliberately discarded. */

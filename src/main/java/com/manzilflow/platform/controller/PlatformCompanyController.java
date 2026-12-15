@@ -5,6 +5,7 @@ import java.util.List;
 import com.manzilflow.auth.dto.request.RegisterCompanyRequest;
 import com.manzilflow.auth.dto.response.AuthResponse;
 import com.manzilflow.company.dto.request.UpdateCompanyRequest;
+import com.manzilflow.platform.dto.PlatformDtos;
 import com.manzilflow.platform.dto.PlatformDtos.CompanyDetail;
 import com.manzilflow.platform.dto.PlatformDtos.CompanySummary;
 import com.manzilflow.platform.dto.PlatformDtos.StatusRequest;
@@ -38,6 +39,17 @@ public class PlatformCompanyController {
     public ResponseEntity<CompanySummary> create(
             @Valid @RequestBody RegisterCompanyRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(companyService.create(request));
+    }
+
+    @GetMapping("/overview")
+    public PlatformDtos.PlatformOverview overview() {
+        return companyService.overview();
+    }
+
+    @PutMapping("/{id}/plan")
+    public CompanySummary plan(@PathVariable Long id,
+                               @Valid @RequestBody PlatformDtos.PlanRequest request) {
+        return companyService.setPlan(id, request);
     }
 
     @GetMapping("/{id}")

@@ -53,6 +53,11 @@ public class DriverService {
         ensureDriverCodeAvailable(company, request.driverCode(), null);
 
         ensurePhoneAvailable(company, request.phoneNumber(), null);
+        if (company.getMaxDrivers() != null
+                && driverRepository.countByCompanyAndActiveTrue(company) >= company.getMaxDrivers()) {
+            throw new DataConflictException("Your plan allows " + company.getMaxDrivers()
+                    + " active drivers. Ask ManzilFlow to upgrade your plan.");
+        }
 
         Driver driver = new Driver();
         driver.setCompany(company);

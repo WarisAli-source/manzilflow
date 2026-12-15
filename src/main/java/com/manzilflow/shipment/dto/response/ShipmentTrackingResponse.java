@@ -14,7 +14,9 @@ public record ShipmentTrackingResponse(
         String deliveryLocation,
         List<TrackingEvent> timeline,
         DriverLocationResponse latestLocation,
-        List<DriverLocationResponse> locationHistory
+        List<DriverLocationResponse> locationHistory,
+        String companyName,
+        String brandColor
 ) {
     public record TrackingEvent(
             ShipmentStatus status,
@@ -34,7 +36,9 @@ public record ShipmentTrackingResponse(
                                 event.getNewStatus(), event.getChangedAt()))
                         .toList(),
                 locations.isEmpty() ? null : locations.getFirst(),
-                locations
+                locations,
+                shipment.getCompany().getName(),
+                shipment.getCompany().getBrandColor()
         );
     }
 }

@@ -27,13 +27,30 @@ public class InvoicePdfRenderer {
     private static final Font NORMAL = new Font(Font.HELVETICA, 10);
 
     public byte[] render(Invoice invoice, BigDecimal paid) {
+        return render(invoice, paid, null);
+    }
+
+    public byte[] render(Invoice invoice, BigDecimal paid, byte[] logo) {
         Company company = invoice.getCompany();
         Shipment shipment = invoice.getShipment();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4, 48, 48, 48, 48);
         PdfWriter.getInstance(document, output);
         document.open();
-        document.add(new Paragraph(company.getName(), TITLE));
+        Color accent = NAVY;
+        if (company.getBrandColor() != null) {
+            accent = Color.decode(company.getBrandColor());
+        }
+        if (logo != null) {
+            try {
+                com.lowagie.text.Image image = com.lowagie.text.Image.getInstance(logo);
+                image.scaleToFit(120, 60);
+                document.add(image);
+            } catch (Exception ignored) {
+                // A bad logo should never block an invoice.
+            }
+        }
+        document.add(new Paragraph(company.getName(), new Font(Font.HELVETICA, 20, Font.BOLD, accent)));
         document.add(new Paragraph(lines(company.getAddress(), company.getPhone(),
                 company.getEmail(), label("GSTIN", company.getGstNumber())), NORMAL));
         document.add(spaced("Invoice " + invoice.getInvoiceNumber(), TITLE));
