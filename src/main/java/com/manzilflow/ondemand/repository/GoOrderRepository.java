@@ -1,0 +1,25 @@
+package com.manzilflow.ondemand.repository;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+import com.manzilflow.customer.entity.Customer;
+import com.manzilflow.driver.entity.Driver;
+import com.manzilflow.ondemand.entity.GoOrder;
+import com.manzilflow.ondemand.entity.GoStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
+    List<GoOrder> findAllByCustomerOrderByIdDesc(Customer customer);
+    List<GoOrder> findAllByOrderByIdDesc();
+    List<GoOrder> findAllByDriverAndStatusInOrderByIdDesc(Driver driver, Collection<GoStatus> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from GoOrder o where o.id = :id")
+    Optional<GoOrder> findByIdForUpdate(@Param("id") Long id);
+}

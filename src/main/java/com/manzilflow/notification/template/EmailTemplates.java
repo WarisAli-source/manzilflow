@@ -67,6 +67,14 @@ public final class EmailTemplates {
                 layout("Track your shipment", body, "Open customer portal", portalUrl), text);
     }
 
+    /** A short branded update with an optional button, used for Go order notifications. */
+    public static Mail notice(String subject, String heading, String message,
+                              String buttonLabel, String buttonUrl) {
+        String body = p(e(message));
+        return new Mail(subject, layout(heading, body, buttonLabel, buttonUrl),
+                heading + "\n" + message + (buttonUrl == null ? "" : "\n" + buttonUrl));
+    }
+
     private static String credentials(String email, String password) {
         return "<table role=\"presentation\" width=\"100%\" style=\"background:#f4f6fb;"
                 + "border-radius:8px;margin:16px 0\"><tr><td style=\"padding:16px;font-size:15px;"

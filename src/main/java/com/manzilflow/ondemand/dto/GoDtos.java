@@ -1,0 +1,103 @@
+package com.manzilflow.ondemand.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+import com.manzilflow.driver.entity.Driver;
+import com.manzilflow.ondemand.entity.GoFareRule;
+import com.manzilflow.ondemand.entity.GoOrder;
+import com.manzilflow.ondemand.entity.GoStatus;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+public final class GoDtos {
+
+    private GoDtos() {}
+
+    public record QuoteRequest(
+            @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal pickupLat,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal pickupLng,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal dropLat,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal dropLng) {}
+
+    public record QuoteLine(String vehicleType, BigDecimal distanceKm, BigDecimal fare) {}
+
+    public record CreateOrderRequest(
+            @NotBlank @Size(max = 20) String vehicleType,
+            @NotBlank @Size(max = 300) String pickupAddress,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal pickupLat,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal pickupLng,
+            @NotBlank @Size(max = 300) String dropAddress,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal dropLat,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal dropLng,
+            @Size(max = 300) String itemDescription,
+            @NotBlank @Size(max = 100) String receiverName,
+            @NotBlank @Size(max = 20) String receiverPhone) {}
+
+    public record CancelRequest(@Size(max = 200) String reason) {}
+
+    public record RatingRequest(@NotNull @Min(1) @Max(5) Integer rating) {}
+
+    public record AssignRequest(@NotNull Long driverId) {}
+
+    public record DeliverRequest(@NotBlank @Size(min = 6, max = 6) String code) {}
+
+    public record LocationRequest(
+            @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude) {}
+
+    public record FareRequest(
+            @NotNull @DecimalMin("0") BigDecimal baseFare,
+            @NotNull @DecimalMin("0") BigDecimal perKm,
+            @NotNull @DecimalMin("0") BigDecimal minFare) {}
+
+    public record FareResponse(String vehicleType, BigDecimal baseFare, BigDecimal perKm,
+                               BigDecimal minFare) {
+        public static FareResponse from(GoFareRule rule) {
+            return new FareResponse(rule.getVehicleType(), rule.getBaseFare(), rule.getPerKm(),
+                    rule.getMinFare());
+        }
+    }
+
+    public record DriverOption(Long id, String name, String phoneNumber, String company) {
+        public static DriverOption from(Driver driver) {
+            return new DriverOption(driver.getId(),
+                    driver.getFirstName() + " " + driver.getLastName(), driver.getPhoneNumber(),
+                    driver.getCompany().getName());
+        }
+    }
+
+    public record OrderResponse(
+            Long id, GoStatus status, String vehicleType,
+            String pickupAddress, BigDecimal pickupLat, BigDecimal pickupLng,
+            String dropAddress, BigDecimal dropLat, BigDecimal dropLng,
+            String itemDescription, String receiverName, String receiverPhone,
+            BigDecimal distanceKm, BigDecimal fare, String paymentMode,
+            String deliveryCode, String customerPhone,
+            String driverName, String driverPhone,
+            BigDecimal driverLat, BigDecimal driverLng, Instant driverLocationAt,
+            Instant createdAt, Instant assignedAt, Instant pickedUpAt, Instant deliveredAt,
+            String cancelReason, Integer rating) {
+
+        /** The delivery code is shown only to the customer who owns the order. */
+        public static OrderResponse from(GoOrder o, boolean includeCode) {
+            Driver d = o.getDriver();
+            return new OrderResponse(o.getId(), o.getStatus(), o.getVehicleType(),
+                    o.getPickupAddress(), o.getPickupLat(), o.getPickupLng(),
+                    o.getDropAddress(), o.getDropLat(), o.getDropLng(),
+                    o.getItemDescription(), o.getReceiverName(), o.getReceiverPhone(),
+                    o.getDistanceKm(), o.getFare(), o.getPaymentMode(),
+                    includeCode ? o.getDeliveryCode() : null, o.getCustomer().getPhoneNumber(),
+                    d == null ? null : d.getFirstName() + " " + d.getLastName(),
+                    d == null ? null : d.getPhoneNumber(),
+                    o.getDriverLat(), o.getDriverLng(), o.getDriverLocationAt(),
+                    o.getCreatedAt(), o.getAssignedAt(), o.getPickedUpAt(), o.getDeliveredAt(),
+                    o.getCancelReason(), o.getRating());
+        }
+    }
+}
