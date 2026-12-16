@@ -34,15 +34,17 @@ public class GoService {
     private final CustomerRepository customers;
     private final DriverRepository drivers;
     private final UserRepository users;
+    private final GoNotifier notifier;
 
     public GoService(GoOrderRepository orders, GoFareRuleRepository fares,
                      CustomerRepository customers, DriverRepository drivers,
-                     UserRepository users) {
+                     UserRepository users, GoNotifier notifier) {
         this.orders = orders;
         this.fares = fares;
         this.customers = customers;
         this.drivers = drivers;
         this.users = users;
+        this.notifier = notifier;
     }
 
     // ---- customer ----
@@ -80,7 +82,9 @@ public class GoService {
         order.setDistanceKm(km);
         order.setFare(fareFor(rule, km));
         order.setDeliveryCode(String.format("%06d", RANDOM.nextInt(1_000_000)));
-        return OrderResponse.from(orders.save(order), true);
+        GoOrder saved = orders.save(order);
+        notifier.newOrder(saved);
+        return OrderResponse.from(saved, true);
     }
 
     @Transactional(readOnly = true)
@@ -104,6 +108,7 @@ public class GoService {
         order.setStatus(GoStatus.CANCELLED);
         order.setCancelledAt(Instant.now());
         order.setCancelReason(reason == null || reason.isBlank() ? "Cancelled by customer" : reason.trim());
+        notifier.cancelled(order, true);
         return OrderResponse.from(order, true);
     }
 
@@ -136,8 +141,8 @@ public class GoService {
     public OrderResponse assign(Long id, Long driverId) {
         GoOrder order = orders.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
-        if (order.getStatus() != GoStatus.REQUESTED && order.getStatus() != GoStatus.ASSIGNED) {
-            throw new IllegalArgumentException("Only open orders can be assigned");
+        if (order.getStatus() == GoStatus.DELIVERED || order.getStatus() == GoStatus.CANCELLED) {
+            throw new IllegalArgumentException("Finished orders cannot be assigned");
         }
         Driver driver = drivers.findById(driverId)
                 .filter(d -> d.isActive() && d.getCompany().isActive())
@@ -145,9 +150,26 @@ public class GoService {
         order.setDriver(driver);
         order.setStatus(GoStatus.ASSIGNED);
         order.setAssignedAt(Instant.now());
+        order.setPickedUpAt(null);
+        order.setCodeAttempts(0);
         order.setDriverLat(null);
         order.setDriverLng(null);
         order.setDriverLocationAt(null);
+        notifier.assigned(order, driver);
+        return OrderResponse.from(order, false);
+    }
+
+    @Transactional
+    public OrderResponse adminCancel(Long id, String reason) {
+        GoOrder order = orders.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (order.getStatus() == GoStatus.DELIVERED || order.getStatus() == GoStatus.CANCELLED) {
+            throw new IllegalArgumentException("Finished orders cannot be cancelled");
+        }
+        order.setStatus(GoStatus.CANCELLED);
+        order.setCancelledAt(Instant.now());
+        order.setCancelReason(reason == null || reason.isBlank() ? "Cancelled by support" : reason.trim());
+        notifier.cancelled(order, false);
         return OrderResponse.from(order, false);
     }
 
@@ -185,6 +207,7 @@ public class GoService {
         }
         order.setStatus(GoStatus.PICKED_UP);
         order.setPickedUpAt(Instant.now());
+        notifier.pickedUp(order);
         return OrderResponse.from(order, false);
     }
 
@@ -215,6 +238,7 @@ public class GoService {
         }
         order.setStatus(GoStatus.DELIVERED);
         order.setDeliveredAt(Instant.now());
+        notifier.delivered(order);
         return OrderResponse.from(order, false);
     }
 

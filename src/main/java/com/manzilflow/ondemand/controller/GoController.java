@@ -111,6 +111,13 @@ public class GoController {
         return service.assign(id, request.driverId());
     }
 
+    @PostMapping("/platform/go/orders/{id}/cancel")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public OrderResponse adminCancel(@PathVariable Long id,
+                                     @Valid @RequestBody(required = false) CancelRequest request) {
+        return service.adminCancel(id, request == null ? null : request.reason());
+    }
+
     @GetMapping("/platform/go/fares")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public List<FareResponse> fares() {

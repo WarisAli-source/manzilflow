@@ -11,6 +11,9 @@ It runs on the **same backend, database and login system** as ManzilFlow Busines
 - Payment: cash on delivery of service only (no online payment yet).
 - Matching: manual, by the super admin. Auto-dispatch is phase 2.
 
+## Notifications
+Emails (branded HTML): the super admin (`SUPER_ADMIN_EMAIL`) on a new order or customer cancel; the customer (if they gave an email) on assign, pickup, delivery and support cancel; the driver on a new job (plus an in-app alert). Notifications never block an order action.
+
 ## Order lifecycle
 `REQUESTED -> ASSIGNED -> PICKED_UP -> DELIVERED`, or `CANCELLED` before pickup.
 
@@ -26,7 +29,8 @@ Customer (role CUSTOMER):
 
 Super admin (role SUPER_ADMIN):
 - `GET /platform/go/orders`, `GET /platform/go/drivers`
-- `POST /platform/go/orders/{id}/assign`
+- `POST /platform/go/orders/{id}/assign` (also reassigns an order that is already picked up; it goes back to ASSIGNED)
+- `POST /platform/go/orders/{id}/cancel`
 - `GET /platform/go/fares`, `PUT /platform/go/fares/{vehicleType}`
 
 Driver (role DRIVER):
