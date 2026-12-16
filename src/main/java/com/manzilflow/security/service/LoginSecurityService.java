@@ -50,14 +50,14 @@ public class LoginSecurityService {
                         else login_rate_limits.failure_count + 1
                     end,
                     window_started_at = case
-                        when login_rate_limits.window_started_at <= ? then ?
+                        when login_rate_limits.window_started_at <= ? then cast(? as timestamp)
                         else login_rate_limits.window_started_at
                     end,
                     locked_until = case
                         when (case
                             when login_rate_limits.window_started_at <= ? then 1
                             else login_rate_limits.failure_count + 1
-                        end) >= ? then ?
+                        end) >= ? then cast(? as timestamp)
                         else null
                     end,
                     updated_at = ?
