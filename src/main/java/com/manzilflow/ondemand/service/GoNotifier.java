@@ -19,17 +19,21 @@ public class GoNotifier {
     private final UserRepository users;
     private final String adminEmail;
     private final String frontendUrl;
+    private final String goUrl;
 
     public GoNotifier(ApplicationEventPublisher publisher, InAppNotificationService inApp,
                       UserRepository users,
                       @Value("${app.platform.admin-email:}") String adminEmail,
-                      @Value("${app.frontend-url:}") String frontendUrl) {
+                      @Value("${app.frontend-url:}") String frontendUrl,
+                      @Value("${app.go-frontend-url:}") String goFrontendUrl) {
         this.publisher = publisher;
         this.inApp = inApp;
         this.users = users;
         this.adminEmail = adminEmail == null ? "" : adminEmail.trim();
         this.frontendUrl = frontendUrl.endsWith("/")
                 ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
+        String go = goFrontendUrl == null ? "" : goFrontendUrl.trim();
+        this.goUrl = go.isEmpty() ? null : (go.endsWith("/") ? go.substring(0, go.length() - 1) : go);
     }
 
     public void newOrder(GoOrder order) {
@@ -50,7 +54,7 @@ public class GoNotifier {
                     "GO_ORDER", order.getId());
             email("go-job-assigned", user.getEmail(), "New Go job #" + order.getId(), "New Go job",
                     "Pickup at " + order.getPickupAddress() + " and drop at " + order.getDropAddress()
-                            + ". Open Go jobs to start.", "Open Go jobs", frontendUrl + "/");
+                            + ". Open Go jobs to start.", "Open Go jobs", goUrl != null ? goUrl + "/driver" : frontendUrl + "/");
         });
     }
 
@@ -81,7 +85,7 @@ public class GoNotifier {
 
     private void toCustomer(GoOrder order, String heading, String message) {
         email("go-update", order.getCustomer().getEmail(), heading, heading, message,
-                "Track your order", frontendUrl + "/customer");
+                "Track your order", goUrl != null ? goUrl : frontendUrl + "/customer");
     }
 
     private void email(String type, String to, String subject, String heading, String message,

@@ -42,7 +42,7 @@ Driver (role DRIVER):
 - `go_fare_rules`: vehicle type, base fare, per-km rate, minimum fare (seeded).
 
 ## Frontend
-Customer booking and tracking live at `/go` in the existing frontend. Drivers see Go jobs in the driver workspace. The super admin has a "Go orders" page in the platform console.
+Customers and drivers use the separate **manzilflow-go-frontend** app (customer at `/`, driver at `/driver`), which calls this same backend. The super admin has a "Go orders" page in the platform console of the main app. Set `GO_FRONTEND_URL` on the backend so Go emails link to the Go app, and add its URL to `CORS_ALLOWED_ORIGINS`.
 
 ## Roadmap after the pilot
 1. Auto-dispatch: nearest online driver, accept or skip with a timeout, driver online/offline toggle.
