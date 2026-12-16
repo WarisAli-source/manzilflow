@@ -139,6 +139,11 @@ public class PlatformCompanyService {
     @Transactional
     public CompanySummary create(RegisterCompanyRequest request) {
         AuthResponse admin = authService.registerCompany(request);
+        userRepository.findByEmailIgnoreCase(request.email().trim()).ifPresent(first -> {
+            first.setMustChangePassword(true);
+            credentialMailer.welcome(first.getFirstName(), request.companyName(),
+                    "company admin", first.getEmail(), request.password());
+        });
         insights.audit("COMPANY_CREATED", admin.companyId(), request.companyName());
         return CompanySummary.from(find(admin.companyId()));
     }
