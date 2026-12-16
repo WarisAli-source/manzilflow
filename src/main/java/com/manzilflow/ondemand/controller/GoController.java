@@ -1,0 +1,126 @@
+package com.manzilflow.ondemand.controller;
+
+import java.util.List;
+
+import com.manzilflow.ondemand.dto.GoDtos.*;
+import com.manzilflow.ondemand.service.GoService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1")
+public class GoController {
+
+    private final GoService service;
+
+    public GoController(GoService service) {
+        this.service = service;
+    }
+
+    // customer
+
+    @PostMapping("/go/quote")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public List<QuoteLine> quote(@Valid @RequestBody QuoteRequest request) {
+        return service.quote(request);
+    }
+
+    @PostMapping("/go/orders")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<OrderResponse> create(Authentication authentication,
+                                                @Valid @RequestBody CreateOrderRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(authentication, request));
+    }
+
+    @GetMapping("/go/orders")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public List<OrderResponse> list(Authentication authentication) {
+        return service.list(authentication);
+    }
+
+    @GetMapping("/go/orders/{id}")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderResponse get(Authentication authentication, @PathVariable Long id) {
+        return service.get(authentication, id);
+    }
+
+    @PostMapping("/go/orders/{id}/cancel")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderResponse cancel(Authentication authentication, @PathVariable Long id,
+                                @Valid @RequestBody(required = false) CancelRequest request) {
+        return service.cancel(authentication, id, request == null ? null : request.reason());
+    }
+
+    @PostMapping("/go/orders/{id}/rating")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public OrderResponse rate(Authentication authentication, @PathVariable Long id,
+                              @Valid @RequestBody RatingRequest request) {
+        return service.rate(authentication, id, request.rating());
+    }
+
+    // driver
+
+    @GetMapping("/go/driver/jobs")
+    @PreAuthorize("hasRole('DRIVER')")
+    public List<OrderResponse> jobs(Authentication authentication) {
+        return service.driverJobs(authentication);
+    }
+
+    @PostMapping("/go/driver/jobs/{id}/pickup")
+    @PreAuthorize("hasRole('DRIVER')")
+    public OrderResponse pickup(Authentication authentication, @PathVariable Long id) {
+        return service.pickup(authentication, id);
+    }
+
+    @PostMapping("/go/driver/jobs/{id}/location")
+    @PreAuthorize("hasRole('DRIVER')")
+    public ResponseEntity<Void> location(Authentication authentication, @PathVariable Long id,
+                                         @Valid @RequestBody LocationRequest request) {
+        service.location(authentication, id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/go/driver/jobs/{id}/deliver")
+    @PreAuthorize("hasRole('DRIVER')")
+    public OrderResponse deliver(Authentication authentication, @PathVariable Long id,
+                                 @Valid @RequestBody DeliverRequest request) {
+        return service.deliver(authentication, id, request.code());
+    }
+
+    // super admin
+
+    @GetMapping("/platform/go/orders")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public List<OrderResponse> allOrders() {
+        return service.allOrders();
+    }
+
+    @GetMapping("/platform/go/drivers")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public List<DriverOption> drivers() {
+        return service.availableDrivers();
+    }
+
+    @PostMapping("/platform/go/orders/{id}/assign")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public OrderResponse assign(@PathVariable Long id, @Valid @RequestBody AssignRequest request) {
+        return service.assign(id, request.driverId());
+    }
+
+    @GetMapping("/platform/go/fares")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public List<FareResponse> fares() {
+        return service.fareRules();
+    }
+
+    @PutMapping("/platform/go/fares/{vehicleType}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public FareResponse updateFare(@PathVariable String vehicleType,
+                                   @Valid @RequestBody FareRequest request) {
+        return service.updateFare(vehicleType, request);
+    }
+}
