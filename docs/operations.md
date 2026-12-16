@@ -6,9 +6,8 @@ Render free web services sleep after about 15 minutes without traffic (first req
 2. GET `https://manzilflow.onrender.com/api/v1/health` every 14 minutes.
 One always-awake service uses about 744 of the ~750 free instance-hours a month, so keep only one free service. For real customers use a paid instance (about 7 USD a month), which never sleeps and also allows SMTP.
 
-## Error tracking (Sentry)
-Backend: create a Sentry project (Java / Spring Boot), copy its DSN into the Render variable `SENTRY_DSN`. Leave it empty to disable. Optional: `SENTRY_ENVIRONMENT`.
-Frontend: create a second Sentry project (React), put its DSN in the Vercel variable `VITE_SENTRY_DSN`, redeploy.
+## Error tracking
+We use the Render logs (Render dashboard -> Logs). Search for `event=` names such as `html_email.failed`, `sensitive_email.failed` or `api.exception` to find problems.
 
 ## Database backups (Neon)
 Neon keeps a history window you can restore from (point-in-time restore). Check it once:
@@ -24,4 +23,4 @@ Emails go through Brevo's HTTPS API (`BREVO_API_KEY`, `NOTIFICATIONS_EMAIL_FROM`
 Public sign-in endpoints allow 20 requests a minute per IP, tracking 60. Tune with `RATE_LIMIT_AUTH_PER_MINUTE`, `RATE_LIMIT_TRACKING_PER_MINUTE`, or turn off with `RATE_LIMIT_ENABLED=false`.
 
 ## Environment variables (summary)
-`DATABASE_URL`-style Neon settings, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `SUPER_ADMIN_PHONES`, `SUPER_ADMIN_EMAIL`, `NOTIFICATIONS_EMAIL_ENABLED`, `NOTIFICATIONS_EMAIL_FROM`, `BREVO_API_KEY`, `SENTRY_DSN`, storage keys. Rotate any secret that was ever pasted in chat.
+`DATABASE_URL`-style Neon settings, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `SUPER_ADMIN_PHONES`, `SUPER_ADMIN_EMAIL`, `NOTIFICATIONS_EMAIL_ENABLED`, `NOTIFICATIONS_EMAIL_FROM`, `BREVO_API_KEY`, storage keys. Rotate any secret that was ever pasted in chat.
