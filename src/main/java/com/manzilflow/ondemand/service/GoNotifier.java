@@ -1,16 +1,26 @@
 package com.manzilflow.ondemand.service;
 
+import java.util.List;
+
 import com.manzilflow.driver.entity.Driver;
 import com.manzilflow.notification.event.HtmlEmailRequestedEvent;
 import com.manzilflow.notification.service.InAppNotificationService;
 import com.manzilflow.notification.template.EmailTemplates;
 import com.manzilflow.ondemand.entity.GoOrder;
+import com.manzilflow.ondemand.entity.GoStatus;
 import com.manzilflow.user.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-/** Emails (and in-app alerts for drivers) for ManzilFlow Go order updates. Never throws. */
+/**
+ * Emails and in-app alerts for ManzilFlow Go order updates: the customer
+ * (in-app plus email), the assigned/replaced drivers (in-app plus email),
+ * online drivers who could take a new open request (in-app, so the job
+ * board popup has a trigger) and the super admin (email). Never throws
+ * into the order action for email; in-app rows are written in the caller's
+ * transaction like every other in-app notification.
+ */
 @Service
 public class GoNotifier {
 
@@ -39,19 +49,76 @@ public class GoNotifier {
                 "Open platform console", frontendUrl + "/platform");
     }
 
+    /** In-app alert to each driver who could accept this open request now. */
+    public void newOrderAvailable(GoOrder order, List<Driver> eligibleDrivers) {
+        for (Driver driver : eligibleDrivers) {
+            users.findByDriver(driver).ifPresent(user ->
+                    inApp.notifyUser(user, "New Go delivery request",
+                            "Order #" + order.getId() + ": pickup at " + order.getPickupAddress()
+                                    + ", drop at " + order.getDropAddress()
+                                    + ". Open the job board to accept it.",
+                            "GO_ORDER", order.getId()));
+        }
+    }
+
     public void assigned(GoOrder order, Driver driver) {
         String driverName = driver.getFirstName() + " " + driver.getLastName();
         toCustomer(order, "Driver assigned to your delivery",
                 driverName + " (" + driver.getPhoneNumber() + ") is on the way to pick up order #"
                         + order.getId() + ".");
-        users.findByDriver(driver).ifPresent(user -> {
-            inApp.notifyUser(user, "New Go job",
-                    "Pickup at " + order.getPickupAddress() + ", drop at " + order.getDropAddress() + ".",
-                    "GO_ORDER", order.getId());
-            email("go-job-assigned", user.getEmail(), "New Go job #" + order.getId(), "New Go job",
-                    "Pickup at " + order.getPickupAddress() + " and drop at " + order.getDropAddress()
-                            + ". Open Go jobs to start.", "Open Go jobs", frontendUrl + "/");
-        });
+        notifyDriver("go-job-assigned", driver, order, "New Go job",
+                "Pickup at " + order.getPickupAddress() + ", drop at " + order.getDropAddress() + ".",
+                "New Go job #" + order.getId(),
+                "Pickup at " + order.getPickupAddress() + " and drop at " + order.getDropAddress()
+                        + ". Open Go jobs to start.");
+    }
+
+    /**
+     * A super-admin reassignment: the previous driver is told the job is no
+     * longer theirs, the new driver gets pickup-aware instructions, and the
+     * customer is told their driver changed (and, after pickup, that a new
+     * delivery code is in the app).
+     */
+    public void reassigned(GoOrder order, Driver previousDriver, Driver newDriver,
+                           GoStatus previousStatus) {
+        boolean alreadyPickedUp = previousStatus == GoStatus.PICKED_UP;
+        if (previousDriver != null) {
+            notifyDriver("go-job-reassigned", previousDriver, order, "Go job reassigned",
+                    "Order #" + order.getId() + " has been reassigned and is no longer yours."
+                            + (alreadyPickedUp
+                                    ? " Please hand the parcel over as arranged by support."
+                                    : ""),
+                    "Go job #" + order.getId() + " reassigned",
+                    "Order #" + order.getId() + " has been reassigned to another driver"
+                            + " and is no longer yours."
+                            + (alreadyPickedUp
+                                    ? " Please hand the parcel over as arranged by support."
+                                    : ""));
+        }
+        notifyDriver("go-job-assigned", newDriver, order, "New Go job",
+                alreadyPickedUp
+                        ? "Order #" + order.getId() + " was already picked up and has been"
+                                + " reassigned to you. Collect the parcel, then confirm"
+                                + " pickup in the app before dropping at "
+                                + order.getDropAddress() + "."
+                        : "Pickup at " + order.getPickupAddress() + ", drop at "
+                                + order.getDropAddress() + ".",
+                "New Go job #" + order.getId(),
+                alreadyPickedUp
+                        ? "Order #" + order.getId() + " was already picked up and has been"
+                                + " reassigned to you. Collect the parcel, then confirm"
+                                + " pickup in the app before dropping at "
+                                + order.getDropAddress() + ". Open Go jobs to start."
+                        : "Pickup at " + order.getPickupAddress() + " and drop at "
+                                + order.getDropAddress() + ". Open Go jobs to start.");
+        String driverName = newDriver.getFirstName() + " " + newDriver.getLastName();
+        toCustomer(order, "Your driver has changed",
+                driverName + " (" + newDriver.getPhoneNumber() + ") will now handle order #"
+                        + order.getId() + "."
+                        + (alreadyPickedUp
+                                ? " A new delivery code is shown in the app; please share"
+                                        + " only the new code with the driver."
+                                : ""));
     }
 
     public void pickedUp(GoOrder order) {
@@ -71,6 +138,11 @@ public class GoNotifier {
                             "Order #" + order.getId() + " was cancelled.", "GO_ORDER", order.getId()));
         }
         if (byCustomer) {
+            // The customer did this themselves, so an in-app record is
+            // enough for them; support still gets the email.
+            inApp.notifyCustomer(order.getCustomer(), "Your order was cancelled",
+                    "Order #" + order.getId() + " was cancelled. " + order.getCancelReason(),
+                    "GO_ORDER", order.getId());
             email("go-cancelled", adminEmail, "Go order #" + order.getId() + " cancelled",
                     "Order cancelled", "The customer cancelled order #" + order.getId() + ".", null, null);
         } else {
@@ -79,9 +151,21 @@ public class GoNotifier {
         }
     }
 
+    /** Customer updates go to the in-app inbox as well as email. */
     private void toCustomer(GoOrder order, String heading, String message) {
+        inApp.notifyCustomer(order.getCustomer(), heading, message, "GO_ORDER", order.getId());
         email("go-update", order.getCustomer().getEmail(), heading, heading, message,
                 "Track your order", frontendUrl + "/customer");
+    }
+
+    private void notifyDriver(String emailType, Driver driver, GoOrder order, String title,
+                              String inAppMessage,
+                              String emailSubject, String emailMessage) {
+        users.findByDriver(driver).ifPresent(user -> {
+            inApp.notifyUser(user, title, inAppMessage, "GO_ORDER", order.getId());
+            email(emailType, user.getEmail(), emailSubject, title, emailMessage,
+                    "Open Go jobs", frontendUrl + "/");
+        });
     }
 
     private void email(String type, String to, String subject, String heading, String message,

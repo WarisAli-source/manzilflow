@@ -14,6 +14,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.manzilflow.customer.service.OtpChallengeService;
+import com.manzilflow.driver.entity.Driver;
+import com.manzilflow.driver.repository.DriverRepository;
+import com.manzilflow.notification.repository.EmailOutboxRepository;
+import com.manzilflow.platform.repository.PlatformAuditLogRepository;
 import com.manzilflow.ondemand.entity.GoDriverApplication;
 import com.manzilflow.ondemand.entity.GoFareRule;
 import com.manzilflow.ondemand.repository.GoDriverApplicationRepository;
@@ -34,6 +38,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -76,6 +81,15 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
 
     @Autowired
     private GoDriverApplicationRepository driverApplications;
+
+    @Autowired
+    private DriverRepository driverRepository;
+
+    @Autowired
+    private PlatformAuditLogRepository auditLogs;
+
+    @Autowired
+    private EmailOutboxRepository emailOutbox;
 
     // Its PostgreSQL upsert does not run on H2.
     @MockitoBean
@@ -339,6 +353,238 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
                 "{\"driverId\":" + first.driverId() + "}").andExpect(status().isBadRequest());
         send(owner(), post("/api/v1/platform/go/orders/" + MISSING_ID + "/cancel"), "{}")
                 .andExpect(status().isNotFound());
+    }
+
+@Test
+    void reassignFromPickedUpRotatesCodeAndNotifiesEveryone() throws Exception {
+        CustomerAccount customer = customer();
+        DriverAccount first = driver();
+        DriverAccount second = driver();
+        // The new driver has a known Go location; the order map should be
+        // seeded from it on reassignment.
+        updateDriver(second.driverId(), d -> {
+            d.setGoVehicleType("BIKE");
+            d.setGoLat(new BigDecimal("18.530000"));
+            d.setGoLng(new BigDecimal("73.850000"));
+            d.setGoLocationAt(java.time.Instant.now());
+        });
+        JsonNode created = createOrder(customer);
+        long orderId = created.get("id").asLong();
+        String oldCode = created.get("deliveryCode").asText();
+
+        // Offline drivers can still be assigned by the super admin.
+        JsonNode assigned = body(send(owner(),
+                post("/api/v1/platform/go/orders/" + orderId + "/assign"),
+                "{\"driverId\":" + first.driverId() + "}").andExpect(status().isOk()));
+        assertEquals(first.driverId(), assigned.get("driverId").asLong());
+        send(first.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        // Burn four of the five code attempts before the reassignment.
+        for (int i = 0; i < 4; i++) {
+            send(first.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                    "{\"code\":\"" + wrongCode(oldCode) + "\"}")
+                    .andExpect(status().isBadRequest());
+        }
+
+        JsonNode reassigned = body(send(owner(),
+                post("/api/v1/platform/go/orders/" + orderId + "/assign"),
+                "{\"driverId\":" + second.driverId() + "}").andExpect(status().isOk()));
+        assertEquals("ASSIGNED", reassigned.get("status").asText());
+        assertEquals(second.driverId(), reassigned.get("driverId").asLong());
+        assertTrue(reassigned.get("pickedUpAt").isNull());
+        assertDecimal("18.53", reassigned.get("driverLat"));
+        assertDecimal("73.85", reassigned.get("driverLng"));
+
+        // The delivery code rotated and the attempt counter reset.
+        String newCode = body(send(customer.token(), get("/api/v1/go/orders/" + orderId))
+                .andExpect(status().isOk())).get("deliveryCode").asText();
+        assertNotEquals(oldCode, newCode);
+
+        // The old driver lost the job and was told; the new driver and the
+        // customer were told too, in-app and by email.
+        JsonNode firstJobs = body(send(first.token(), get("/api/v1/go/driver/jobs"))
+                .andExpect(status().isOk()));
+        assertFalse(containsId(firstJobs, orderId));
+        assertTrue(hasNotification(first.token(), "Go job reassigned", orderId));
+        assertTrue(notificationMessage(second.token(), "New Go job", orderId)
+                .contains("already picked up"));
+        assertTrue(hasNotification(customer.token(), "Driver assigned to your delivery", orderId));
+        assertTrue(hasNotification(customer.token(), "Your driver has changed", orderId));
+        assertTrue(emailOutbox.findAll().stream().anyMatch(mail ->
+                mail.getSubject().equals("Go job #" + orderId + " reassigned")));
+        assertTrue(emailOutbox.findAll().stream().anyMatch(mail ->
+                mail.getToAddress().equals(customer.email())
+                        && mail.getSubject().equals("Your driver has changed")));
+        assertTrue(auditLogs.findAll().stream().anyMatch(log ->
+                log.getAction().equals("GO_ORDER_REASSIGNED")
+                        && log.getDetail().contains("Go order " + orderId)
+                        && log.getDetail().contains("previous driver " + first.driverId())
+                        && log.getDetail().contains("previous status PICKED_UP")));
+
+        // The old code no longer delivers; the new one does (which also
+        // proves the attempt counter was reset by the reassignment).
+        send(second.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        send(second.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + oldCode + "\"}").andExpect(status().isBadRequest());
+        send(second.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + newCode + "\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELIVERED"));
+    }
+
+    @Test
+    void assignRejectsSameDriverBusyWrongVehicleAndExpiredLicence() throws Exception {
+        CustomerAccount customer = customer();
+        DriverAccount first = driver();
+        DriverAccount second = driver();
+        DriverAccount third = driver();
+        long orderId = createOrder(customer).get("id").asLong();
+        long otherOrderId = createOrder(customer).get("id").asLong();
+        assign(orderId, first.driverId());
+
+        // Same driver again: conflict, not a silent reset.
+        send(owner(), post("/api/v1/platform/go/orders/" + orderId + "/assign"),
+                "{\"driverId\":" + first.driverId() + "}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("This order is already assigned to this driver"));
+        // Busy driver on another order: conflict.
+        send(owner(), post("/api/v1/platform/go/orders/" + otherOrderId + "/assign"),
+                "{\"driverId\":" + first.driverId() + "}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("Driver already has an active Go delivery"));
+        // Wrong vehicle type: rejected.
+        updateDriver(second.driverId(), d -> d.setGoVehicleType("AUTO"));
+        send(owner(), post("/api/v1/platform/go/orders/" + orderId + "/assign"),
+                "{\"driverId\":" + second.driverId() + "}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("This order needs a different vehicle"));
+        // Expired licence: rejected.
+        updateDriver(second.driverId(), d -> {
+            d.setGoVehicleType("BIKE");
+            d.setLicenseExpiryDate(LocalDate.now().minusDays(1));
+        });
+        send(owner(), post("/api/v1/platform/go/orders/" + orderId + "/assign"),
+                "{\"driverId\":" + second.driverId() + "}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error")
+                        .value("Cannot assign a driver with an expired license"));
+        updateDriver(second.driverId(),
+                d -> d.setLicenseExpiryDate(LocalDate.now().plusYears(1)));
+        assign(orderId, second.driverId());
+
+        // Reassigning the other order onto the now-busy second driver fails.
+        assign(otherOrderId, third.driverId());
+        send(owner(), post("/api/v1/platform/go/orders/" + otherOrderId + "/assign"),
+                "{\"driverId\":" + second.driverId() + "}")
+                .andExpect(status().isConflict());
+
+        // The driver list exposes online/busy/vehicle for the assign dialog.
+        JsonNode drivers = body(send(owner(), get("/api/v1/platform/go/drivers"))
+                .andExpect(status().isOk()));
+        JsonNode secondOption = findById(drivers, second.driverId());
+        assertEquals(false, secondOption.get("online").asBoolean());
+        assertEquals(true, secondOption.get("busy").asBoolean());
+        assertEquals("BIKE", secondOption.get("vehicleType").asText());
+        JsonNode firstOption = findById(drivers, first.driverId());
+        assertEquals(false, firstOption.get("busy").asBoolean());
+    }
+
+    @Test
+    void boardAcceptRequiresOnlineAndNewOrderNotifiesEligibleDrivers() throws Exception {
+        CustomerAccount customer = customer();
+        DriverAccount online = driver();
+        DriverAccount offline = driver();
+        DriverAccount wrongVehicle = driver();
+        DriverAccount busy = driver();
+        DriverAccount farAway = driver();
+        updateDriver(offline.driverId(), d -> d.setGoVehicleType("BIKE"));
+        updateDriver(wrongVehicle.driverId(), d -> {
+            d.setGoVehicleType("AUTO");
+            d.setGoOnline(true);
+        });
+        updateDriver(busy.driverId(), d -> {
+            d.setGoVehicleType("BIKE");
+            d.setGoOnline(true);
+        });
+        updateDriver(farAway.driverId(), d -> {
+            d.setGoVehicleType("BIKE");
+            d.setGoOnline(true);
+            d.setGoLat(new BigDecimal("19.076000"));
+            d.setGoLng(new BigDecimal("72.877700"));
+            d.setGoLocationAt(java.time.Instant.now());
+        });
+        // The busy driver already holds a job when the new request arrives.
+        long busyOrderId = createOrder(customer).get("id").asLong();
+        assign(busyOrderId, busy.driverId());
+        // Going online through the board endpoint, near the pickup point.
+        send(online.token(), post("/api/v1/go/driver/online"),
+                "{\"online\":true,\"latitude\":18.5204,\"longitude\":73.8567}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.online").value(true));
+        updateDriver(online.driverId(), d -> d.setGoVehicleType("BIKE"));
+
+        long orderId = createOrder(customer).get("id").asLong();
+        // Only the online, idle, vehicle-matched, nearby driver is alerted.
+        assertTrue(hasNotification(online.token(), "New Go delivery request", orderId));
+        assertFalse(hasNotification(offline.token(), "New Go delivery request", orderId));
+        assertFalse(hasNotification(wrongVehicle.token(), "New Go delivery request", orderId));
+        assertFalse(hasNotification(busy.token(), "New Go delivery request", orderId));
+        assertFalse(hasNotification(farAway.token(), "New Go delivery request", orderId));
+
+        JsonNode available = body(send(online.token(), get("/api/v1/go/driver/available"))
+                .andExpect(status().isOk()));
+        assertTrue(containsId(available, orderId));
+        JsonNode offlineBoard = body(send(offline.token(), get("/api/v1/go/driver/available"))
+                .andExpect(status().isOk()));
+        assertEquals(0, offlineBoard.size());
+
+        // Accepting from the board requires being online.
+        send(offline.token(), post("/api/v1/go/driver/jobs/" + orderId + "/accept"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("Go online before accepting a delivery"));
+        send(wrongVehicle.token(), post("/api/v1/go/driver/jobs/" + orderId + "/accept"))
+                .andExpect(status().isBadRequest());
+        JsonNode accepted = body(send(online.token(),
+                post("/api/v1/go/driver/jobs/" + orderId + "/accept"))
+                .andExpect(status().isOk()));
+        assertEquals("ASSIGNED", accepted.get("status").asText());
+        assertEquals(online.driverId(), accepted.get("driverId").asLong());
+        assertTrue(hasNotification(customer.token(),
+                "Driver assigned to your delivery", orderId));
+    }
+
+    @Test
+    void customerInAppNotificationsOnAssignPickupDeliverAndCancel() throws Exception {
+        CustomerAccount customer = customer();
+        DriverAccount driver = driver();
+        JsonNode created = createOrder(customer);
+        long orderId = created.get("id").asLong();
+        assign(orderId, driver.driverId());
+        assertTrue(hasNotification(customer.token(),
+                "Driver assigned to your delivery", orderId));
+        send(driver.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        assertTrue(hasNotification(customer.token(), "Your parcel was picked up", orderId));
+        send(driver.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + created.get("deliveryCode").asText() + "\"}")
+                .andExpect(status().isOk());
+        assertTrue(hasNotification(customer.token(), "Delivered", orderId));
+
+        long customerCancelled = createOrder(customer).get("id").asLong();
+        send(customer.token(), post("/api/v1/go/orders/" + customerCancelled + "/cancel"),
+                "{}").andExpect(status().isOk());
+        assertTrue(hasNotification(customer.token(),
+                "Your order was cancelled", customerCancelled));
+
+        long supportCancelled = createOrder(customer).get("id").asLong();
+        assign(supportCancelled, driver.driverId());
+        send(owner(), post("/api/v1/platform/go/orders/" + supportCancelled + "/cancel"),
+                "{\"reason\":\"No driver available\"}").andExpect(status().isOk());
+        assertTrue(hasNotification(customer.token(),
+                "Your order was cancelled", supportCancelled));
     }
 
     @Test
@@ -1082,6 +1328,32 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
     private JsonNode createOrder(CustomerAccount customer) throws Exception {
         return body(send(customer.token(), post("/api/v1/go/orders"), orderBody("BIKE"))
                 .andExpect(status().isCreated()));
+    }
+
+private void updateDriver(long driverId, java.util.function.Consumer<Driver> change) {
+        Driver driver = driverRepository.findById(driverId).orElseThrow();
+        change.accept(driver);
+        driverRepository.save(driver);
+    }
+
+    private boolean hasNotification(String token, String title, long relatedId)
+            throws Exception {
+        return notificationMessage(token, title, relatedId) != null;
+    }
+
+    private String notificationMessage(String token, String title, long relatedId)
+            throws Exception {
+        JsonNode list = body(send(token, get("/api/v1/notifications"))
+                .andExpect(status().isOk()));
+        for (JsonNode notification : list) {
+            if (title.equals(notification.get("title").asText())
+                    && "GO_ORDER".equals(notification.get("relatedType").asText())
+                    && notification.hasNonNull("relatedId")
+                    && notification.get("relatedId").asLong() == relatedId) {
+                return notification.get("message").asText();
+            }
+        }
+        return null;
     }
 
     private void assign(long orderId, long driverId) throws Exception {

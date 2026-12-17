@@ -271,6 +271,23 @@ Statuses: `CREATED`, `ASSIGNED`, `ACCEPTED`, `PICKED_UP`, `IN_TRANSIT`,
 Admins/dispatchers can cancel non-terminal shipments. Drivers can update only
 their assigned shipment and cannot cancel it.
 
+Assignment/reassignment is allowed from every non-terminal status, including
+after the driver has accepted or picked the parcel up (`ACCEPTED`,
+`PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`); only `DELIVERED` and
+`CANCELLED` shipments cannot be assigned (`400`). A reassignment always
+returns the shipment to `ASSIGNED`, so the new driver accepts and marks
+`PICKED_UP` again to confirm the parcel is physically with them; the status
+timeline records the step back (e.g. `PICKED_UP → ASSIGNED`) and the
+assignment history records the previous and new driver/vehicle. Reassigning
+from `OUT_FOR_DELIVERY` invalidates the receiver delivery code issued for
+the previous driver; a fresh code is issued at the next `OUT_FOR_DELIVERY`.
+Assigning the driver and vehicle that already hold the shipment is `409`.
+The previous and new drivers both get in-app notifications, and the
+customer/staff notification reads "Shipment reassigned". Driver/vehicle
+eligibility (active, licence/insurance in date, not busy on another active
+shipment) and company scoping apply to reassignment exactly as to first
+assignment.
+
 Public tracking requires the shipment's unguessable `publicTrackingToken`
 (returned on authenticated shipment and customer-shipment responses) as the
 `token` query parameter; the sequential shipment number alone returns 404.
@@ -450,6 +467,11 @@ notifications addressed to their customer account. Responses include `id`,
 customer concerns, and return events create in-app notifications. Company
 admins and dispatchers receive company-scoped operational notifications;
 assigned drivers and linked customers receive relevant shipment events.
+ManzilFlow Go events use `relatedType: "GO_ORDER"` with the order id as
+`relatedId`: customers are notified on assign, driver change, pickup,
+delivery and cancel; drivers on a new job, on a job being reassigned away
+from them, on cancel, and — while online and able to accept it — on a new
+open delivery request.
 
 SMTP email and Twilio SMS remain separate optional delivery channels. Delayed
 shipment alerts run daily. Invoice due reminders run three days before due date,
@@ -542,6 +564,33 @@ External inbound receipts record sender, optional tracking number, description,
 item condition (`GOOD`, `DAMAGED`, `DEFECTIVE`), notes, receiving admin, and
 receipt time. They are warehouse receipt records, not dispatched/tracked
 shipments.
+
+## ManzilFlow Go (on-demand delivery)
+
+See `docs/manzilflow-go.md` for the full contract. Summary for the frontend:
+
+- Customer (`CUSTOMER`): `POST /api/v1/go/quote`, `POST/GET /api/v1/go/orders`,
+  `GET /api/v1/go/orders/{id}`, `POST /api/v1/go/orders/{id}/cancel`,
+  `POST /api/v1/go/orders/{id}/rating`. The delivery code is only ever
+  returned to the owning customer.
+- Driver (`DRIVER`): `POST /api/v1/go/driver/online`,
+  `GET /api/v1/go/driver/available` (open requests; empty while offline or
+  busy), `POST /api/v1/go/driver/jobs/{id}/accept` (`409` while offline),
+  `GET /api/v1/go/driver/jobs`, `POST .../jobs/{id}/pickup`, `/location`,
+  `/deliver`, `/rate-customer`, `GET /api/v1/go/driver/earnings`.
+- Super admin (`SUPER_ADMIN`): `GET /api/v1/platform/go/orders`,
+  `GET /api/v1/platform/go/drivers`, `POST /api/v1/platform/go/orders/{id}/assign`,
+  `POST /api/v1/platform/go/orders/{id}/cancel`, fare rule list/update.
+
+Order responses include `driverId` (with `driverName`/`driverPhone`).
+Platform driver rows include `online`, `busy` and `vehicleType` in addition
+to `id`, `name`, `phoneNumber` and `company`. Super-admin assignment works
+from `REQUESTED`, `ASSIGNED` and `PICKED_UP` (the order returns to
+`ASSIGNED`); same-driver and busy-driver assignment is `409`, wrong-vehicle
+and expired-licence assignment is `400`, and offline drivers remain
+assignable by the super admin. Reassigning after pickup rotates the
+customer's delivery code. Go in-app notifications are described under
+Notifications above.
 
 ## Frontend screen scope
 

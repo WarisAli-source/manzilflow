@@ -245,10 +245,14 @@ public class ShipmentService {
         Shipment shipment = shipmentRepository.findByIdAndCompanyForUpdate(
                         id, user.getCompany())
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
-        if (shipment.getStatus() != ShipmentStatus.CREATED
-                && shipment.getStatus() != ShipmentStatus.ASSIGNED) {
+        // Reassignment stays possible until the shipment is finished: a
+        // driver who has accepted or even picked the parcel up can still be
+        // replaced (breakdown, wrong vehicle, ...). Only the terminal
+        // statuses are closed to assignment.
+        if (shipment.getStatus() == ShipmentStatus.DELIVERED
+                || shipment.getStatus() == ShipmentStatus.CANCELLED) {
             throw new IllegalArgumentException(
-                    "Only created or assigned shipments can be assigned");
+                    "Delivered or cancelled shipments cannot be assigned");
         }
         Driver driver = driverRepository.findByIdAndCompanyForUpdate(
                         request.driverId(), user.getCompany())
@@ -280,9 +284,30 @@ public class ShipmentService {
         ShipmentStatus oldStatus = shipment.getStatus();
         Driver previousDriver = shipment.getAssignedDriver();
         Vehicle previousVehicle = shipment.getAssignedVehicle();
+        if (sameId(previousDriver, driver) && sameId(previousVehicle, vehicle)) {
+            // A no-change "reassignment" must not silently reset progress
+            // (e.g. PICKED_UP back to ASSIGNED) with no history or alert.
+            throw new DataConflictException(
+                    "Shipment is already assigned to this driver and vehicle");
+        }
         shipment.setAssignedDriver(driver);
         shipment.setAssignedVehicle(vehicle);
+        // Always back to ASSIGNED, even when reassigning after pickup: the
+        // new driver must accept and then mark PICKED_UP, which is their
+        // confirmation that the parcel is physically with them now. Keeping
+        // e.g. IN_TRANSIT would claim progress the new driver never made
+        // and skip that possession check. The status history row below
+        // (old status -> ASSIGNED) plus the assignment history keep the
+        // earlier progress auditable.
         shipment.setStatus(ShipmentStatus.ASSIGNED);
+        if (oldStatus == ShipmentStatus.OUT_FOR_DELIVERY) {
+            // The receiver's delivery code was issued for the previous
+            // driver's attempt; kill it so it cannot be used after the
+            // handover. A fresh code is issued when the new driver next
+            // reaches OUT_FOR_DELIVERY.
+            deliveryOtpService.invalidateForStatusChange(
+                    shipment, user, "INVALIDATED_REASSIGNMENT");
+        }
         shipment = shipmentRepository.save(shipment);
         recordStatus(shipment, oldStatus, ShipmentStatus.ASSIGNED, request.remarks(), user);
         if (!sameId(previousDriver, driver) || !sameId(previousVehicle, vehicle)) {
@@ -295,11 +320,17 @@ public class ShipmentService {
             assignment.setActor(user);
             assignment.setChangedAt(Instant.now());
             assignmentHistoryRepository.save(assignment);
+            boolean reassignment = previousDriver != null
+                    && !sameId(previousDriver, driver);
             publishShipmentNotification(shipment,
                     "shipment-assigned-" + shipment.getId() + "-" + UUID.randomUUID(),
-                    "Shipment assigned", "Shipment " + shipment.getShipmentNumber()
-                            + " has been assigned for delivery.");
-            notifyDriversOfAssignment(shipment, previousDriver, driver);
+                    reassignment ? "Shipment reassigned" : "Shipment assigned",
+                    reassignment
+                            ? "Shipment " + shipment.getShipmentNumber()
+                                    + " has been reassigned to a new driver."
+                            : "Shipment " + shipment.getShipmentNumber()
+                                    + " has been assigned for delivery.");
+            notifyDriversOfAssignment(shipment, previousDriver, driver, oldStatus);
         }
         return toResponse(shipment);
     }
@@ -474,19 +505,37 @@ public class ShipmentService {
     }
 
     /* Drivers only hear about changes to their own work, not every status step. */
-    private void notifyDriversOfAssignment(Shipment shipment, Driver previous, Driver current) {
+    private void notifyDriversOfAssignment(Shipment shipment, Driver previous, Driver current,
+                                           ShipmentStatus previousStatus) {
         String number = shipment.getShipmentNumber();
+        boolean alreadyPickedUp = previousStatus == ShipmentStatus.PICKED_UP
+                || previousStatus == ShipmentStatus.IN_TRANSIT
+                || previousStatus == ShipmentStatus.OUT_FOR_DELIVERY;
         if (sameId(previous, current)) {
             notifyDriver(current, shipment, "Vehicle changed",
-                    "The vehicle for shipment " + number + " has changed.");
+                    "The vehicle for shipment " + number + " has changed."
+                            + (alreadyPickedUp
+                                    ? " Please accept the assignment again and confirm"
+                                            + " the parcel is with you by marking it picked up."
+                                    : ""));
             return;
         }
         notifyDriver(current, shipment, "New shipment assigned to you",
-                "Shipment " + number + ": pick up from " + shipment.getPickupAddress()
-                        + " and deliver to " + shipment.getDeliveryAddress() + ".");
+                alreadyPickedUp
+                        ? "Shipment " + number + " was already picked up and has been"
+                                + " reassigned to you. Collect the parcel, accept the"
+                                + " assignment and mark it picked up to confirm it is"
+                                + " with you, then deliver to "
+                                + shipment.getDeliveryAddress() + "."
+                        : "Shipment " + number + ": pick up from " + shipment.getPickupAddress()
+                                + " and deliver to " + shipment.getDeliveryAddress() + ".");
         if (previous != null) {
             notifyDriver(previous, shipment, "Shipment reassigned",
-                    "Shipment " + number + " is no longer assigned to you.");
+                    "Shipment " + number + " is no longer assigned to you."
+                            + (alreadyPickedUp
+                                    ? " Please hand the parcel over as arranged by your"
+                                            + " dispatcher."
+                                    : ""));
         }
     }
 

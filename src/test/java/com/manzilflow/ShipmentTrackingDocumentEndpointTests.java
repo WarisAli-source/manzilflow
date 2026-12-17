@@ -202,6 +202,102 @@ class ShipmentTrackingDocumentEndpointTests extends DefaultApiTests {
                 .andExpect(status().isUnauthorized());
     }
 
+@Test
+    void reassignmentAfterAcceptanceAndPickupResetsToAssigned() throws Exception {
+        String admin = register("Sd Reassign", "sdreassign", "+14155553201");
+        long driverOneId = createDriver(admin, "SDREASSIGN-D1", "+14155553202");
+        long driverTwoId = createDriver(admin, "SDREASSIGN-D2", "+14155553203");
+        long driverThreeId = createDriver(admin, "SDREASSIGN-D3", "+14155553204");
+        long vehicleId = createVehicle(admin, "SDREASSIGN-V1");
+        String driverOne = createDriverUser(admin, "driver@sdreassign.test", driverOneId);
+        String driverTwo = createDriverUser(admin, "driver2@sdreassign.test", driverTwoId);
+        String driverThree = createDriverUser(admin, "driver3@sdreassign.test", driverThreeId);
+        long shipmentId = createShipment(admin, "+14155553205").get("id").asLong();
+        String shipment = "/api/v1/shipments/" + shipmentId;
+
+        assign(admin, shipmentId, driverOneId, vehicleId);
+        move(driverOne, shipmentId, "ACCEPTED").andExpect(status().isOk());
+
+        // Reassigning after acceptance works and sends the shipment back to
+        // ASSIGNED so the new driver accepts it themselves.
+        JsonNode reassigned = body(assign(admin, shipmentId, driverTwoId, vehicleId));
+        assertEquals("ASSIGNED", reassigned.get("status").asText());
+        assertEquals(driverTwoId, reassigned.get("assignedDriverId").asLong());
+        send(driverOne, get(shipment)).andExpect(status().isForbidden());
+        assertTrue(hasNotification(driverOne, "Shipment reassigned", shipmentId));
+        assertTrue(hasNotification(driverTwo, "New shipment assigned to you", shipmentId));
+
+        move(driverTwo, shipmentId, "ACCEPTED").andExpect(status().isOk());
+        move(driverTwo, shipmentId, "PICKED_UP").andExpect(status().isOk());
+
+        // Reassigning after pickup also works: back to ASSIGNED, so the new
+        // driver confirms possession by accepting and marking pickup again.
+        reassigned = body(assign(admin, shipmentId, driverThreeId, vehicleId));
+        assertEquals("ASSIGNED", reassigned.get("status").asText());
+        assertEquals(driverThreeId, reassigned.get("assignedDriverId").asLong());
+        JsonNode timeline = reassigned.get("timeline");
+        JsonNode lastStep = timeline.get(timeline.size() - 1);
+        assertEquals("PICKED_UP", lastStep.get("oldStatus").asText());
+        assertEquals("ASSIGNED", lastStep.get("newStatus").asText());
+        send(driverTwo, get(shipment)).andExpect(status().isForbidden());
+        send(driverThree, get(shipment)).andExpect(status().isOk());
+        assertTrue(hasNotification(driverTwo, "Shipment reassigned", shipmentId));
+        assertTrue(notificationMessage(driverThree, "New shipment assigned to you", shipmentId)
+                .contains("already picked up"));
+
+        JsonNode history = body(send(admin, get(shipment + "/assignment-history"))
+                .andExpect(status().isOk()));
+        assertEquals(3, history.size());
+        assertEquals(driverTwoId, history.get(0).get("previousDriverId").asLong());
+        assertEquals(driverThreeId, history.get(0).get("newDriverId").asLong());
+        assertEquals(driverOneId, history.get(1).get("previousDriverId").asLong());
+        assertEquals(driverTwoId, history.get(1).get("newDriverId").asLong());
+
+        // A no-change reassignment is a conflict, not a silent reset.
+        send(admin, post(shipment + "/assignment"),
+                "{\"driverId\":%d,\"vehicleId\":%d}".formatted(driverThreeId, vehicleId))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void reassignmentInTransitAndOutForDeliveryButNotAfterDelivery() throws Exception {
+        String admin = register("Sd Reassign B", "sdreassignb", "+14155553211");
+        long driverOneId = createDriver(admin, "SDREASSIGNB-D1", "+14155553212");
+        long driverTwoId = createDriver(admin, "SDREASSIGNB-D2", "+14155553213");
+        long vehicleId = createVehicle(admin, "SDREASSIGNB-V1");
+        String driverOne = createDriverUser(admin, "driver@sdreassignb.test", driverOneId);
+        long shipmentId = createShipment(admin, "+14155553214").get("id").asLong();
+
+        assign(admin, shipmentId, driverOneId, vehicleId);
+        for (String next : new String[] {"ACCEPTED", "PICKED_UP", "IN_TRANSIT"}) {
+            move(driverOne, shipmentId, next).andExpect(status().isOk());
+        }
+        JsonNode reassigned = body(assign(admin, shipmentId, driverTwoId, vehicleId));
+        assertEquals("ASSIGNED", reassigned.get("status").asText());
+
+        for (String next : new String[] {"ACCEPTED", "PICKED_UP", "IN_TRANSIT",
+                "OUT_FOR_DELIVERY"}) {
+            move(admin, shipmentId, next).andExpect(status().isOk());
+        }
+        reassigned = body(assign(admin, shipmentId, driverOneId, vehicleId));
+        assertEquals("ASSIGNED", reassigned.get("status").asText());
+        assertEquals(driverOneId, reassigned.get("assignedDriverId").asLong());
+
+        for (String next : new String[] {"ACCEPTED", "PICKED_UP", "IN_TRANSIT",
+                "OUT_FOR_DELIVERY"}) {
+            move(driverOne, shipmentId, next).andExpect(status().isOk());
+        }
+        upload(driverOne, shipmentId, "DELIVERY_PROOF").andExpect(status().isCreated());
+        send(admin, post("/api/v1/shipments/" + shipmentId + "/delivery-exceptions"),
+                "{\"reason\":\"Receiver has no account\"}").andExpect(status().isOk());
+        // DELIVERED is terminal for assignment too.
+        send(admin, post("/api/v1/shipments/" + shipmentId + "/assignment"),
+                "{\"driverId\":%d,\"vehicleId\":%d}".formatted(driverTwoId, vehicleId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error")
+                        .value("Delivered or cancelled shipments cannot be assigned"));
+    }
+
     @Test
     void assignmentRejectsMissingForeignAndBusyResources() throws Exception {
         String admin = register("Sd Busy", "sdbusy", "+14155553031");
@@ -282,7 +378,7 @@ class ShipmentTrackingDocumentEndpointTests extends DefaultApiTests {
                 "{\"driverId\":%d,\"vehicleId\":%d}".formatted(secondDriverId, secondVehicleId))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error")
-                        .value("Only created or assigned shipments can be assigned"));
+                        .value("Delivered or cancelled shipments cannot be assigned"));
     }
 
     @Test
@@ -929,6 +1025,25 @@ class ShipmentTrackingDocumentEndpointTests extends DefaultApiTests {
                         .formatted(proofId))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.signatureDocumentId").isEmpty());
+    }
+
+    private boolean hasNotification(String token, String title, long relatedId)
+            throws Exception {
+        return notificationMessage(token, title, relatedId) != null;
+    }
+
+    private String notificationMessage(String token, String title, long relatedId)
+            throws Exception {
+        JsonNode list = body(send(token, get("/api/v1/notifications"))
+                .andExpect(status().isOk()));
+        for (JsonNode notification : list) {
+            if (title.equals(notification.get("title").asText())
+                    && notification.hasNonNull("relatedId")
+                    && notification.get("relatedId").asLong() == relatedId) {
+                return notification.get("message").asText();
+            }
+        }
+        return null;
     }
 
     private String register(String name, String slug, String companyPhone) throws Exception {

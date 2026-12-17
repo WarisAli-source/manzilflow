@@ -3,9 +3,13 @@ package com.manzilflow.ondemand.service;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import com.manzilflow.common.exception.DataConflictException;
 import com.manzilflow.common.exception.ResourceNotFoundException;
@@ -19,6 +23,7 @@ import com.manzilflow.ondemand.entity.GoOrder;
 import com.manzilflow.ondemand.entity.GoStatus;
 import com.manzilflow.ondemand.repository.GoFareRuleRepository;
 import com.manzilflow.ondemand.repository.GoOrderRepository;
+import com.manzilflow.platform.service.PlatformInsightsService;
 import com.manzilflow.user.repository.UserRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -29,6 +34,8 @@ public class GoService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_CODE_ATTEMPTS = 5;
+    /** Statuses in which a driver is busy with a Go job and cannot take another. */
+    private static final EnumSet<GoStatus> ACTIVE = EnumSet.of(GoStatus.ASSIGNED, GoStatus.PICKED_UP);
 
     private final GoOrderRepository orders;
     private final GoFareRuleRepository fares;
@@ -36,11 +43,13 @@ public class GoService {
     private final DriverRepository drivers;
     private final UserRepository users;
     private final GoNotifier notifier;
+    private final PlatformInsightsService platformAudit;
     private final com.manzilflow.ondemand.repository.GoDriverSettlementRepository settlements;
 
     public GoService(GoOrderRepository orders, GoFareRuleRepository fares,
                      CustomerRepository customers, DriverRepository drivers,
                      UserRepository users, GoNotifier notifier,
+                     PlatformInsightsService platformAudit,
                      com.manzilflow.ondemand.repository.GoDriverSettlementRepository settlements) {
         this.orders = orders;
         this.fares = fares;
@@ -48,6 +57,7 @@ public class GoService {
         this.drivers = drivers;
         this.users = users;
         this.notifier = notifier;
+        this.platformAudit = platformAudit;
         this.settlements = settlements;
     }
 
@@ -88,6 +98,10 @@ public class GoService {
         order.setDeliveryCode(String.format("%06d", RANDOM.nextInt(1_000_000)));
         GoOrder saved = orders.save(order);
         notifier.newOrder(saved);
+        // Alert the drivers who could accept this from the job board right
+        // now, so their bucket popup has a trigger instead of relying on
+        // them polling the board.
+        notifier.newOrderAvailable(saved, eligibleDriversFor(saved));
         return forCustomer(saved);
     }
 
@@ -141,11 +155,21 @@ public class GoService {
 
     @Transactional(readOnly = true)
     public List<DriverOption> availableDrivers() {
+        Set<Long> busy = busyDriverIds();
         return drivers.findAll().stream()
                 .filter(d -> d.isActive() && d.getCompany().isActive())
-                .map(DriverOption::from).toList();
+                .map(d -> DriverOption.from(d, busy.contains(d.getId()))).toList();
     }
 
+    /**
+     * Super-admin assignment, including reassignment of an order that was
+     * already picked up (it goes back to ASSIGNED so the new driver
+     * confirms possession by marking pickup again). Offline drivers may
+     * still be assigned by the super admin; the online toggle only gates
+     * the driver job board. Same-driver, busy, wrong-vehicle and
+     * expired-licence targets are rejected instead of silently resetting
+     * or double-booking the order.
+     */
     @Transactional
     public OrderResponse assign(Long id, Long driverId) {
         GoOrder order = orders.findByIdForUpdate(id)
@@ -153,19 +177,60 @@ public class GoService {
         if (order.getStatus() == GoStatus.DELIVERED || order.getStatus() == GoStatus.CANCELLED) {
             throw new IllegalArgumentException("Finished orders cannot be assigned");
         }
-        Driver driver = drivers.findById(driverId)
+        // Lock the driver row so two concurrent assignments cannot both
+        // pass the busy check for the same driver.
+        Driver driver = drivers.findByIdForUpdate(driverId)
                 .filter(d -> d.isActive() && d.getCompany().isActive())
                 .orElseThrow(() -> new ResourceNotFoundException("Driver not found"));
+        Driver previousDriver = order.getDriver();
+        GoStatus previousStatus = order.getStatus();
+        if (previousDriver != null && previousDriver.getId().equals(driver.getId())) {
+            throw new DataConflictException("This order is already assigned to this driver");
+        }
+        if (!vehicleMatches(driver, order)) {
+            throw new IllegalArgumentException("This order needs a different vehicle");
+        }
+        if (licenceExpired(driver)) {
+            throw new IllegalArgumentException("Cannot assign a driver with an expired license");
+        }
+        if (orders.existsByDriverAndStatusInAndIdNot(driver, ACTIVE, order.getId())) {
+            throw new DataConflictException("Driver already has an active Go delivery");
+        }
         order.setDriver(driver);
         order.setStatus(GoStatus.ASSIGNED);
         order.setAssignedAt(Instant.now());
         order.setPickedUpAt(null);
         order.setCodeAttempts(0);
-        order.setDriverLat(null);
-        order.setDriverLng(null);
-        order.setDriverLocationAt(null);
-        notifier.assigned(order, driver);
+        if (previousStatus == GoStatus.PICKED_UP) {
+            // The receiver's code was known while the previous driver held
+            // the parcel; rotate it so only the new handover can use it.
+            order.setDeliveryCode(newDeliveryCode(order.getDeliveryCode()));
+        }
+        // Seed the map from the new driver's last known Go location rather
+        // than leaving the previous driver's (or no) position on the order.
+        order.setDriverLat(driver.getGoLat());
+        order.setDriverLng(driver.getGoLng());
+        order.setDriverLocationAt(driver.getGoLat() == null ? null : driver.getGoLocationAt());
+        platformAudit.audit(previousDriver == null ? "GO_ORDER_ASSIGNED" : "GO_ORDER_REASSIGNED",
+                driver.getCompany().getId(),
+                "Go order " + order.getId() + " assigned to driver " + driver.getId()
+                        + (previousDriver == null ? ""
+                                : " (previous driver " + previousDriver.getId() + ")")
+                        + "; previous status " + previousStatus);
+        if (previousDriver == null) {
+            notifier.assigned(order, driver);
+        } else {
+            notifier.reassigned(order, previousDriver, driver, previousStatus);
+        }
         return OrderResponse.from(order, false);
+    }
+
+    private String newDeliveryCode(String previousCode) {
+        String code;
+        do {
+            code = String.format("%06d", RANDOM.nextInt(1_000_000));
+        } while (code.equals(previousCode));
+        return code;
     }
 
     @Transactional
@@ -215,8 +280,7 @@ public class GoService {
     @Transactional(readOnly = true)
     public List<OrderResponse> driverJobs(Authentication authentication) {
         Driver driver = currentDriver(authentication);
-        return orders.findAllByDriverAndStatusInOrderByIdDesc(driver,
-                        EnumSet.of(GoStatus.ASSIGNED, GoStatus.PICKED_UP)).stream()
+        return orders.findAllByDriverAndStatusInOrderByIdDesc(driver, ACTIVE).stream()
                 .map(o -> OrderResponse.from(o, false)).toList();
     }
 
@@ -342,12 +406,8 @@ public class GoService {
         if (!driver.isGoOnline() || !driver.isActive() || hasActiveJob(driver)) return List.of();
         List<AvailableJob> result = new java.util.ArrayList<>();
         for (GoOrder o : orders.findAllByStatusOrderByIdAsc(GoStatus.REQUESTED)) {
-            if (!vehicleMatches(driver, o)) continue;
-            BigDecimal away = null;
-            if (driver.getGoLat() != null && driver.getGoLng() != null) {
-                away = distance(driver.getGoLat(), driver.getGoLng(), o.getPickupLat(), o.getPickupLng());
-                if (away.compareTo(NEARBY_KM) > 0) continue;
-            }
+            if (!boardEligible(driver, o)) continue;
+            BigDecimal away = pickupDistanceKm(driver, o);
             result.add(new AvailableJob(o.getId(), o.getVehicleType(), o.getPickupAddress(), o.getPickupLat(),
                     o.getPickupLng(), o.getDropAddress(), o.getDropLat(), o.getDropLng(), o.getItemDescription(),
                     o.getDistanceKm(), o.getFare(), earnFor(o), away, o.getPaymentMode(), o.getCreatedAt()));
@@ -365,9 +425,15 @@ public class GoService {
         if (order.getStatus() != GoStatus.REQUESTED) {
             throw new DataConflictException("This order was just taken by another driver");
         }
+        if (!driver.isGoOnline()) {
+            throw new DataConflictException("Go online before accepting a delivery");
+        }
         if (!driver.isActive()) throw new IllegalArgumentException("Your account is not active");
         if (!vehicleMatches(driver, order)) {
             throw new IllegalArgumentException("This order needs a different vehicle");
+        }
+        if (licenceExpired(driver)) {
+            throw new IllegalArgumentException("Your driving licence has expired");
         }
         if (hasActiveJob(driver)) {
             throw new DataConflictException("Finish your current delivery first");
@@ -379,14 +445,52 @@ public class GoService {
         order.setCodeAttempts(0);
         order.setDriverLat(driver.getGoLat());
         order.setDriverLng(driver.getGoLng());
-        order.setDriverLocationAt(driver.getGoLat() == null ? null : Instant.now());
+        order.setDriverLocationAt(driver.getGoLat() == null ? null : driver.getGoLocationAt());
         notifier.assigned(order, driver);
         return OrderResponse.from(order, false);
     }
 
     private boolean hasActiveJob(Driver driver) {
-        return !orders.findAllByDriverAndStatusInOrderByIdDesc(driver,
-                EnumSet.of(GoStatus.ASSIGNED, GoStatus.PICKED_UP)).isEmpty();
+        return orders.existsByDriverAndStatusIn(driver, ACTIVE);
+    }
+
+    private Set<Long> busyDriverIds() {
+        return new HashSet<>(orders.findDriverIdsByStatusIn(ACTIVE));
+    }
+
+    private boolean licenceExpired(Driver driver) {
+        return driver.getLicenseExpiryDate() == null
+                || driver.getLicenseExpiryDate().isBefore(LocalDate.now(ZoneOffset.UTC));
+    }
+
+    /**
+     * Whether this driver could take this order from the job board right
+     * now, apart from being idle: online, active (driver and company),
+     * vehicle-matched, licence in date, and within the board's pickup
+     * radius when their location is known. Shared by the board listing
+     * and the new-order alerts so a notified driver always sees the job.
+     */
+    private boolean boardEligible(Driver driver, GoOrder order) {
+        if (!driver.isGoOnline() || !driver.isActive() || !driver.getCompany().isActive()
+                || licenceExpired(driver) || !vehicleMatches(driver, order)) {
+            return false;
+        }
+        BigDecimal away = pickupDistanceKm(driver, order);
+        return away == null || away.compareTo(NEARBY_KM) <= 0;
+    }
+
+    private BigDecimal pickupDistanceKm(Driver driver, GoOrder order) {
+        if (driver.getGoLat() == null || driver.getGoLng() == null) return null;
+        return distance(driver.getGoLat(), driver.getGoLng(),
+                order.getPickupLat(), order.getPickupLng());
+    }
+
+    /** Online, idle drivers who could accept this new open request. */
+    private List<Driver> eligibleDriversFor(GoOrder order) {
+        Set<Long> busy = busyDriverIds();
+        return drivers.findAll().stream()
+                .filter(d -> !busy.contains(d.getId()) && boardEligible(d, order))
+                .toList();
     }
 
     private boolean vehicleMatches(Driver driver, GoOrder order) {
