@@ -408,8 +408,11 @@ public class GoService {
         List<AvailableJob> result = new java.util.ArrayList<>();
         java.util.Map<String, BigDecimal> pcts = new java.util.HashMap<>();
         fares.findAll().forEach(f -> pcts.put(f.getVehicleType(), f.getCommissionPct()));
+        List<Driver> online = drivers.findAllByGoOnlineTrue();
+        Set<Long> busy = busyDriverIds();
         for (GoOrder o : orders.findTop50ByStatusOrderByIdAsc(GoStatus.REQUESTED)) {
             if (!boardEligible(driver, o)) continue;
+            if (!dispatchTurn(driver, o, online, busy)) continue;
             BigDecimal away = pickupDistanceKm(driver, o);
             result.add(new AvailableJob(o.getId(), o.getVehicleType(), o.getPickupAddress(), o.getPickupLat(),
                     o.getPickupLng(), o.getDropAddress(), o.getDropLat(), o.getDropLng(), o.getItemDescription(),
@@ -501,6 +504,31 @@ public class GoService {
      * radius when their location is known. Shared by the board listing
      * and the new-order alerts so a notified driver always sees the job.
      */
+    private static final long DISPATCH_STEP_SECONDS = 25;
+    private static final int DISPATCH_MAX_RANKS = 5;
+
+    /**
+     * Auto-dispatch: the nearest idle driver sees a new request immediately, the next nearest
+     * {@value #DISPATCH_STEP_SECONDS} s later, and so on. After the fifth step everyone eligible sees it.
+     */
+    private boolean dispatchTurn(Driver me, GoOrder order, List<Driver> online, Set<Long> busy) {
+        long age = Math.max(0, java.time.Duration.between(order.getCreatedAt(), Instant.now()).getSeconds());
+        if (age >= DISPATCH_STEP_SECONDS * DISPATCH_MAX_RANKS) return true;
+        List<Driver> ranked = online.stream()
+                .filter(d -> !busy.contains(d.getId()) && boardEligible(d, order))
+                .sorted(java.util.Comparator.comparing(d -> {
+                    BigDecimal km = pickupDistanceKm(d, order);
+                    return km == null ? BigDecimal.valueOf(9999) : km;
+                }))
+                .toList();
+        int rank = 0;
+        for (Driver d : ranked) {
+            if (d.getId().equals(me.getId())) break;
+            rank++;
+        }
+        return age >= (long) Math.min(rank, DISPATCH_MAX_RANKS) * DISPATCH_STEP_SECONDS;
+    }
+
     private boolean boardEligible(Driver driver, GoOrder order) {
         if (!driver.isGoOnline() || !driver.isActive() || !driver.getCompany().isActive()
                 || licenceExpired(driver) || !vehicleMatches(driver, order)) {
