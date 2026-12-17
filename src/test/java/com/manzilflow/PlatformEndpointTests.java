@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.LocalApiTests;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -40,18 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // surface. The local profile keeps a readable copy of each code, which stands in for SMS.
 // Tests share one database, so every company uses a unique slug and list assertions
 // look entries up by id instead of assuming global counts.
-@ActiveProfiles("local")
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:platformeps;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "app.otp.local-inbox.store-plain-text=true",
-        "app.otp.store-plain-text=true"})
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class PlatformEndpointTests {
+class PlatformEndpointTests extends LocalApiTests {
 
     private static final String OWNER = "+919800000000";
     private static final long MISSING = 999_999L;

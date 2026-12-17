@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.DefaultApiTests;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -42,11 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * import refused by plan, driver export line count). This class focuses on
  * the remaining endpoints plus auth, validation, tenant isolation and edges.
  */
-@SpringBootTest(properties =
-        "spring.datasource.url=jdbc:h2:mem:growthexport;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class GrowthExportImportEndpointTests {
+class GrowthExportImportEndpointTests extends DefaultApiTests {
 
     private static final AtomicInteger SEQ = new AtomicInteger(1000);
     private static final byte[] PNG = {

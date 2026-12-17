@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.LocalApiTests;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -54,18 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * driver to the platform activity/settlement endpoints.
  */
 // The local profile keeps a readable copy of each code, which stands in for the SMS.
-@ActiveProfiles("local")
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:goorders;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "app.otp.local-inbox.store-plain-text=true",
-        "app.otp.store-plain-text=true"})
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class GoOrderProfilePeopleEndpointTests {
+class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
 
     private static final long MISSING_ID = 999_999_999L;
     private static final AtomicInteger SEQ = new AtomicInteger();

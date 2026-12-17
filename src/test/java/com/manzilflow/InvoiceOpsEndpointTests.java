@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.DefaultApiTests;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -40,11 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * profile defaults are tax rate 0 / currency USD / 30 payment terms, and a
  * quote charge is base + perKg*weight + perKm*distance rounded HALF_UP.
  */
-@SpringBootTest(properties =
-        "spring.datasource.url=jdbc:h2:mem:invoiceops;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class InvoiceOpsEndpointTests {
+class InvoiceOpsEndpointTests extends DefaultApiTests {
 
     private static final long UNKNOWN = 999_999L;
 

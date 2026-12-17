@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.LocalApiTests;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,18 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // The local profile keeps a readable copy of each code, which stands in for the SMS.
-@ActiveProfiles("local")
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:godriverapp;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false",
-        "app.otp.local-inbox.store-plain-text=true",
-        "app.otp.store-plain-text=true"})
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class GoDriverApplicationNotificationEndpointTests {
+class GoDriverApplicationNotificationEndpointTests extends LocalApiTests {
 
     private static final String OWNER = "+919800000000";
     private static final String APPLY = "/api/v1/go/driver-apply";

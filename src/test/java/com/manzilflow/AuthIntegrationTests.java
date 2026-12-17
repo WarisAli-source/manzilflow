@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.DefaultApiTests;
 import com.manzilflow.company.repository.CompanyRepository;
 import com.manzilflow.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,10 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class AuthIntegrationTests {
+class AuthIntegrationTests extends DefaultApiTests {
 
     @Autowired
     private MockMvc mockMvc;

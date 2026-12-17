@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.DefaultApiTests;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
@@ -28,11 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties =
-        "spring.datasource.url=jdbc:h2:mem:shipmentdocs;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class ShipmentTrackingDocumentEndpointTests {
+class ShipmentTrackingDocumentEndpointTests extends DefaultApiTests {
 
     private static final byte[] PNG = {
             (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00};
