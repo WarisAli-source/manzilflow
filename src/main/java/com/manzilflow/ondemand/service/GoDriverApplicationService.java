@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.manzilflow.common.exception.DataConflictException;
 import com.manzilflow.common.exception.ResourceNotFoundException;
+import com.manzilflow.common.util.PhoneNumbers;
 import com.manzilflow.company.entity.Company;
 import com.manzilflow.company.repository.CompanyRepository;
 import com.manzilflow.document.service.DocumentFileValidator;
@@ -215,6 +216,13 @@ public class GoDriverApplicationService {
         GoDriverApplication app = find(id);
         if (app.getStatus() != Status.SUBMITTED) throw new DataConflictException("Only submitted applications can be approved.");
         if (users.existsByEmailIgnoreCase(app.getEmail())) throw new DataConflictException("A user with this email already exists.");
+        // Driver phone numbers are globally unique: OTP sign-in resolves a
+        // number across all companies and refuses ambiguous numbers.
+        String digits = PhoneNumbers.digits(app.getPhoneNumber());
+        boolean phoneTaken = digits.length() >= 4 && drivers
+                .findAllByPhoneSuffix(digits.substring(digits.length() - 4)).stream()
+                .anyMatch(other -> PhoneNumbers.digits(other.getPhoneNumber()).equals(digits));
+        if (phoneTaken) throw new DataConflictException("Another driver already uses this phone number.");
         Company pool = companies.findByEmailIgnoreCase(POOL_EMAIL).orElseGet(() -> {
             Company c = new Company();
             c.setName("ManzilFlow Go (independent drivers)");

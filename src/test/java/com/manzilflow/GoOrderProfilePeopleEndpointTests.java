@@ -408,6 +408,48 @@ class GoOrderProfilePeopleEndpointTests {
         assertDecimal("12", updated.get("commissionPct"));
     }
 
+    @Test
+    void fareUpdateRejectsAllZeroButAllowsSingleZeroFields() throws Exception {
+        // All three fare fields zero would make every ride free.
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":0,\"perKm\":0,\"minFare\":0}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "At least one fare value must be greater than zero"));
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":0.00,\"perKm\":0,\"minFare\":0,\"commissionPct\":12}")
+                .andExpect(status().isBadRequest());
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":20,\"perKm\":-1,\"minFare\":40}")
+                .andExpect(status().isBadRequest());
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":20,\"perKm\":8,\"minFare\":-1}")
+                .andExpect(status().isBadRequest());
+        // Nothing mutated.
+        JsonNode fares = body(send(owner(), get("/api/v1/platform/go/fares"))
+                .andExpect(status().isOk()));
+        assertDecimal("20", fares.get(0).get("baseFare"));
+        assertDecimal("40", fares.get(0).get("minFare"));
+
+        // Individual zeros are legitimate pricing shapes.
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":0,\"perKm\":8,\"minFare\":40}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseFare").value(0));
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":20,\"perKm\":0,\"minFare\":0}")
+                .andExpect(status().isOk());
+        send(owner(), put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":0,\"perKm\":0,\"minFare\":40}")
+                .andExpect(status().isOk());
+        // Zero commission stays legal.
+        JsonNode zeroCommission = body(send(owner(),
+                put("/api/v1/platform/go/fares/BIKE"),
+                "{\"baseFare\":20,\"perKm\":8,\"minFare\":40,\"commissionPct\":0}")
+                .andExpect(status().isOk()));
+        assertDecimal("0", zeroCommission.get("commissionPct"));
+    }
+
     // -------------------------------------------------------------- driver
 
     @Test
@@ -546,11 +588,14 @@ class GoOrderProfilePeopleEndpointTests {
         send(delivered.customer().token(), post(rating), "{\"rating\":5}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rating").value(5));
-        // BUG (characterised, not fixed): rating again silently overwrites the
-        // first rating instead of being rejected as a duplicate.
+        // Rating again conflicts and keeps the original rating.
         send(delivered.customer().token(), post(rating), "{\"rating\":3}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("This order is already rated"));
+        send(delivered.customer().token(),
+                get("/api/v1/go/orders/" + delivered.orderId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rating").value(3));
+                .andExpect(jsonPath("$.rating").value(5));
     }
 
     @Test
@@ -585,6 +630,14 @@ class GoOrderProfilePeopleEndpointTests {
         send(driver.token(), post(rateCustomer), "{\"rating\":6}")
                 .andExpect(status().isBadRequest());
         send(driver.token(), post(rateCustomer), "{\"rating\":4}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerRating").value(4));
+        // The driver cannot overwrite their customer rating either.
+        send(driver.token(), post(rateCustomer), "{\"rating\":2}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("You have already rated this customer"));
+        send(customer.token(), get("/api/v1/go/orders/" + orderId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.customerRating").value(4));
 
@@ -831,6 +884,51 @@ class GoOrderProfilePeopleEndpointTests {
                 "{\"amount\":1}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("This driver is not approved yet."));
+    }
+
+    @Test
+    void settlementCannotExceedCommissionDue() throws Exception {
+        DeliveredOrder delivered = deliveredOrder();
+        long applicationId = seedApplication(delivered.driver().driverId(),
+                GoDriverApplication.Status.APPROVED);
+        String activity = "/api/v1/platform/go/driver-applications/" + applicationId + "/activity";
+        String settlements =
+                "/api/v1/platform/go/driver-applications/" + applicationId + "/settlements";
+        // Fare 40.00 at 10% commission: due is exactly 4.00.
+        send(owner(), post(settlements), "{\"amount\":4.01}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "Settlement exceeds the commission due"));
+        JsonNode unchanged = body(send(owner(), get(activity)).andExpect(status().isOk()));
+        assertDecimal("0", unchanged.get("settled"));
+        assertDecimal("4.00", unchanged.get("due"));
+        assertEquals(0, unchanged.get("settlements").size());
+
+        JsonNode partial = body(send(owner(), post(settlements),
+                "{\"amount\":1.50,\"reference\":\"UPI-1\"}")
+                .andExpect(status().isOk()));
+        assertDecimal("2.50", partial.get("due"));
+        // One cent over the remainder is still too much.
+        send(owner(), post(settlements), "{\"amount\":2.51}")
+                .andExpect(status().isBadRequest());
+        JsonNode exact = body(send(owner(), post(settlements),
+                "{\"amount\":2.50}").andExpect(status().isOk()));
+        assertDecimal("4.00", exact.get("settled"));
+        assertDecimal("0", exact.get("due"));
+        assertEquals(2, exact.get("settlements").size());
+        // Fully settled: any further settlement is rejected.
+        send(owner(), post(settlements), "{\"amount\":0.01}")
+                .andExpect(status().isBadRequest());
+
+        // A driver with no deliveries owes nothing and cannot be settled.
+        DriverAccount idle = driver();
+        long idleApplication = seedApplication(idle.driverId(),
+                GoDriverApplication.Status.APPROVED);
+        send(owner(), post("/api/v1/platform/go/driver-applications/"
+                + idleApplication + "/settlements"), "{\"amount\":0.01}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "Settlement exceeds the commission due"));
     }
 
     // ------------------------------------------------------------- seeding

@@ -638,12 +638,17 @@ class GrowthExportImportEndpointTests {
                 .formatted(shipmentId, LocalDate.now(ZoneOffset.UTC))))
                 .get("invoiceNumber").asText();
 
+        createDriver(admin, "=OUT-D2", LocalDate.now().plusYears(1));
+        createVehicle(admin, "@OUT-V2", LocalDate.now().plusYears(1));
         String shipments = exportCsv(admin, "shipments");
         assertTrue(shipments.contains("\"Shipment\",\"Status\",\"Customer\""), shipments);
         // A leading '=' in a non-first column is neutralised for Excel.
         assertTrue(shipments.contains("\"'=2+2\""), shipments);
         assertTrue(exportCsv(admin, "drivers").contains("\"OUT-D1\""));
         assertTrue(exportCsv(admin, "vehicles").contains("\"OUT-V1\""));
+        // Formula-leading first columns (driver code, vehicle number) are escaped too.
+        assertTrue(exportCsv(admin, "drivers").contains("\"'=OUT-D2\""), exportCsv(admin, "drivers"));
+        assertTrue(exportCsv(admin, "vehicles").contains("\"'@OUT-V2\""), exportCsv(admin, "vehicles"));
         assertTrue(exportCsv(admin, "invoices").contains("\"" + invoiceNumber + "\""));
 
         // UTF-8 BOM so Excel detects the encoding.
@@ -725,20 +730,24 @@ class GrowthExportImportEndpointTests {
         String expiry = LocalDate.now().plusYears(1).toString();
         String csv = "number,type,capacity,registration,expiry\n"
                 + "IMP-V1,Van,500,REG1," + expiry + "\n"
-                // Import calls the service directly, skipping bean validation,
-                // so a negative capacity is currently accepted as-is.
+                // Bean validation applies on import too: negative and zero
+                // capacity rows are rejected as per-row errors.
                 + "IMP-V2,Van,-5,REG2," + expiry + "\n"
+                + "IMP-V5,Van,0,REG5," + expiry + "\n"
                 + "IMP-V1,Van,500,REG3," + expiry + "\n"
                 + "IMP-V3,Van,heavy,REG4," + expiry + "\n"
                 + "IMP-V4,Van,500,," + expiry + "\n";
         JsonNode result = body(importCsv(admin, "/api/v1/import/vehicles", csv)
                 .andExpect(status().isOk()));
-        assertEquals(2, result.get("imported").asInt());
-        assertEquals(3, result.get("errors").size());
+        assertEquals(1, result.get("imported").asInt());
+        assertEquals(5, result.get("errors").size());
+        assertTrue(result.get("errors").toString().contains("capacity"),
+                result.get("errors").toString());
 
         String exported = exportCsv(admin, "vehicles");
         assertTrue(exported.contains("\"IMP-V1\""), exported);
-        assertTrue(exported.contains("\"IMP-V2\""), exported);
+        assertTrue(!exported.contains("IMP-V2"), exported);
+        assertTrue(!exported.contains("IMP-V5"), exported);
         assertTrue(!exported.contains("IMP-V3"), exported);
 
         importCsv(admin, "/api/v1/import/vehicles", "").andExpect(status().isBadRequest());

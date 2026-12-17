@@ -408,10 +408,9 @@ public class ShipmentService {
     public ShipmentTrackingResponse track(String shipmentNumber) {
         Shipment shipment = shipmentRepository.findByShipmentNumber(shipmentNumber)
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
-        // Public endpoint: driver positions are never included.
-        return ShipmentTrackingResponse.from(
-                shipment, historyRepository.findAllByShipmentOrderByChangedAtAscIdAsc(shipment),
-                List.of());
+        // Public endpoint: driver positions and street addresses are never included.
+        return ShipmentTrackingResponse.fromPublic(
+                shipment, historyRepository.findAllByShipmentOrderByChangedAtAscIdAsc(shipment));
     }
 
     private User currentUser(Authentication authentication) {

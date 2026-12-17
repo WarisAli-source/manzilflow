@@ -5,9 +5,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.manzilflow.common.exception.DataConflictException;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.customer.dto.request.CreateConcernRequest;
 import com.manzilflow.customer.dto.request.UpdateConcernRequest;
@@ -45,6 +47,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CustomerConcernService {
     private static final int MAX_ATTACHMENTS_PER_SIDE = 5;
+    // Forward-only lifecycle; CLOSED is terminal (attachments are already
+    // rejected once closed). Same-status updates stay idempotent no-ops.
+    private static final Map<ConcernStatus, Set<ConcernStatus>> ALLOWED_TRANSITIONS = Map.of(
+            ConcernStatus.OPEN,
+            Set.of(ConcernStatus.IN_PROGRESS, ConcernStatus.RESOLVED, ConcernStatus.CLOSED),
+            ConcernStatus.IN_PROGRESS, Set.of(ConcernStatus.RESOLVED, ConcernStatus.CLOSED),
+            ConcernStatus.RESOLVED, Set.of(ConcernStatus.CLOSED),
+            ConcernStatus.CLOSED, Set.of());
     private final CustomerConcernRepository concernRepository;
     private final CustomerConcernHistoryRepository historyRepository;
     private final CustomerRepository customerRepository;
@@ -144,6 +154,12 @@ public class CustomerConcernService {
         }
         if (request.companyResponse() != null && request.companyResponse().isBlank()) {
             throw new IllegalArgumentException("Company response must not be blank");
+        }
+        if (request.status() != null && request.status() != concern.getStatus()
+                && !ALLOWED_TRANSITIONS.get(concern.getStatus()).contains(request.status())) {
+            throw new DataConflictException(
+                    "Invalid concern status transition from " + concern.getStatus()
+                            + " to " + request.status());
         }
         Instant now = Instant.now();
         boolean statusChanged = false;

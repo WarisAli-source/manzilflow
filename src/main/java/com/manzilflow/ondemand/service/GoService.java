@@ -7,6 +7,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 
+import com.manzilflow.common.exception.DataConflictException;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.customer.entity.Customer;
 import com.manzilflow.customer.repository.CustomerRepository;
@@ -121,6 +122,9 @@ public class GoService {
         if (order.getStatus() != GoStatus.DELIVERED) {
             throw new IllegalArgumentException("Only delivered orders can be rated");
         }
+        if (order.getRating() != null) {
+            throw new DataConflictException("This order is already rated");
+        }
         order.setRating(rating);
         return forCustomer(order);
     }
@@ -184,6 +188,17 @@ public class GoService {
 
     @Transactional
     public FareResponse updateFare(String vehicleType, FareRequest request) {
+        // Individual zero fields are legitimate pricing shapes (flat fare,
+        // distance-only, minimum-only); all three zero would make rides free.
+        if (request.baseFare().signum() < 0 || request.perKm().signum() < 0
+                || request.minFare().signum() < 0) {
+            throw new IllegalArgumentException("Fare values cannot be negative");
+        }
+        if (request.baseFare().signum() == 0 && request.perKm().signum() == 0
+                && request.minFare().signum() == 0) {
+            throw new IllegalArgumentException(
+                    "At least one fare value must be greater than zero");
+        }
         GoFareRule rule = fares.findById(vehicleType.toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle type not found"));
         rule.setBaseFare(request.baseFare());
@@ -253,6 +268,9 @@ public class GoService {
         GoOrder order = driverOrder(authentication, id);
         if (order.getStatus() != GoStatus.DELIVERED) {
             throw new IllegalArgumentException("Only delivered orders can be rated");
+        }
+        if (order.getCustomerRating() != null) {
+            throw new DataConflictException("You have already rated this customer");
         }
         order.setCustomerRating(rating);
         return OrderResponse.from(order, false);

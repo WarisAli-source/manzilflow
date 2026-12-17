@@ -9,6 +9,7 @@ import com.manzilflow.user.dto.response.UserResponse;
 import java.util.List;
 
 import com.manzilflow.company.entity.Company;
+import com.manzilflow.common.exception.DataConflictException;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.driver.entity.Driver;
 import com.manzilflow.driver.repository.DriverRepository;
@@ -56,6 +57,7 @@ public class UserService {
     @Transactional
     public UserResponse create(Authentication authentication,
                                CreateUserRequest request) {
+        rejectCustomerRole(request.role());
         String email = normalizeEmail(request.email());
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("User email already registered");
@@ -89,7 +91,15 @@ public class UserService {
     public UserResponse update(Authentication authentication,
                                Long id,
                                UpdateUserRequest request) {
+        User actor = currentUser(authentication);
         User user = findForCurrentCompany(authentication, id);
+        rejectCustomerRole(request.role());
+        if (actor.getId().equals(user.getId())
+                && (request.role() != Role.COMPANY_ADMIN
+                    || !Boolean.TRUE.equals(request.enabled()))) {
+            throw new DataConflictException(
+                    "You cannot demote or disable your own account");
+        }
         String email = normalizeEmail(request.email());
         if (!user.getEmail().equalsIgnoreCase(email)
                 && userRepository.existsByEmailIgnoreCase(email)) {
@@ -115,16 +125,30 @@ public class UserService {
 
     @Transactional
     public void disable(Authentication authentication, Long id) {
+        User actor = currentUser(authentication);
         User user = findForCurrentCompany(authentication, id);
+        if (actor.getId().equals(user.getId())) {
+            throw new DataConflictException(
+                    "You cannot demote or disable your own account");
+        }
         user.setEnabled(false);
         userRepository.save(user);
     }
 
-    private Company currentCompany(Authentication authentication) {
-        String email = authentication.getName();
-        User currentUser = userRepository.findByEmailIgnoreCase(email)
+    private void rejectCustomerRole(Role role) {
+        if (role == Role.CUSTOMER) {
+            throw new IllegalArgumentException(
+                    "CUSTOMER accounts cannot be created or assigned here");
+        }
+    }
+
+    private User currentUser(Authentication authentication) {
+        return userRepository.findByEmailIgnoreCase(authentication.getName())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-        return currentUser.getCompany();
+    }
+
+    private Company currentCompany(Authentication authentication) {
+        return currentUser(authentication).getCompany();
     }
 
     private User findForCurrentCompany(Authentication authentication, Long id) {

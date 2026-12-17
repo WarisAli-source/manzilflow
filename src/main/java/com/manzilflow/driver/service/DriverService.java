@@ -52,7 +52,7 @@ public class DriverService {
         Company company = currentCompany(authentication);
         ensureDriverCodeAvailable(company, request.driverCode(), null);
 
-        ensurePhoneAvailable(company, request.phoneNumber(), null);
+        ensurePhoneAvailable(request.phoneNumber(), null);
         if (company.getMaxDrivers() != null
                 && driverRepository.countByCompanyAndActiveTrue(company) >= company.getMaxDrivers()) {
             throw new DataConflictException("Your plan allows " + company.getMaxDrivers()
@@ -73,7 +73,7 @@ public class DriverService {
         ensureDriverCodeAvailable(driver.getCompany(), request.driverCode(), driver.getId());
         if (!PhoneNumbers.digits(driver.getPhoneNumber())
                 .equals(PhoneNumbers.digits(request.phoneNumber()))) {
-            ensurePhoneAvailable(driver.getCompany(), request.phoneNumber(), driver.getId());
+            ensurePhoneAvailable(request.phoneNumber(), driver.getId());
         }
         applyRequest(driver, request);
         return DriverResponse.from(driverRepository.save(driver));
@@ -91,15 +91,19 @@ public class DriverService {
         driverRepository.save(driver);
     }
 
-    private void ensurePhoneAvailable(Company company, String phoneNumber, Long excludedId) {
+    // Phone numbers are unique across all companies, not just this one:
+    // driver OTP sign-in resolves a number globally and refuses ambiguous
+    // numbers, so a second company reusing one would lock both drivers out.
+    // Follow-up: persist a normalised phone column and add a unique index
+    // once existing duplicates are cleaned up.
+    private void ensurePhoneAvailable(String phoneNumber, Long excludedId) {
         String digits = PhoneNumbers.digits(phoneNumber);
         if (digits.length() < 10) {
             throw new IllegalArgumentException("Enter a valid driver phone number");
         }
         boolean taken = driverRepository.findAllByPhoneSuffix(digits.substring(digits.length() - 4))
                 .stream()
-                .anyMatch(other -> other.getCompany().getId().equals(company.getId())
-                        && !other.getId().equals(excludedId)
+                .anyMatch(other -> !other.getId().equals(excludedId)
                         && PhoneNumbers.digits(other.getPhoneNumber()).equals(digits));
         if (taken) {
             throw new IllegalArgumentException(

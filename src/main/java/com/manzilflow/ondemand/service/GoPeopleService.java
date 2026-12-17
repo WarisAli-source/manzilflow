@@ -98,6 +98,9 @@ public class GoPeopleService {
     public DriverActivity recordSettlement(Long applicationId, SettlementRequest request) {
         GoDriverApplication app = applications.findById(applicationId).orElseThrow(() -> new ResourceNotFoundException("Application not found"));
         if (app.getDriverId() == null) throw new IllegalArgumentException("This driver is not approved yet.");
+        if (request.amount().compareTo(driverActivity(applicationId).due()) > 0) {
+            throw new IllegalArgumentException("Settlement exceeds the commission due");
+        }
         com.manzilflow.ondemand.entity.GoDriverSettlement entry = new com.manzilflow.ondemand.entity.GoDriverSettlement();
         entry.setDriverId(app.getDriverId());
         entry.setAmount(request.amount());

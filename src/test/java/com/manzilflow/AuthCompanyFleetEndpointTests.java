@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -503,6 +504,99 @@ class AuthCompanyFleetEndpointTests {
                         .exists());
         send(dispatcher, get("/api/v1/company")).andExpect(status().isUnauthorized());
         send(admin, delete("/api/v1/users/999999")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void adminCannotCreateCustomerOrLockThemselvesOut() throws Exception {
+        String admin = register("Selfx", "selfx");
+        JsonNode users = body(send(admin, get("/api/v1/users")).andExpect(status().isOk()));
+        long ownId = -1;
+        for (JsonNode user : users) {
+            if ("admin@selfx.test".equals(user.get("email").asText())) {
+                ownId = user.get("id").asLong();
+            }
+        }
+        assertTrue(ownId > 0);
+
+        send(admin, post("/api/v1/users"), """
+                {"firstName":"Cus","lastName":"Tomer","email":"cust@selfx.test",
+                 "password":"password123","role":"CUSTOMER"}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "CUSTOMER accounts cannot be created or assigned here"));
+        send(admin, get("/api/v1/users")).andExpect(jsonPath("$.length()").value(1));
+
+        // Self-demotion, self-disable and self-delete all conflict.
+        send(admin, put("/api/v1/users/" + ownId), """
+                {"firstName":"Ada","lastName":"Admin","email":"admin@selfx.test",
+                 "role":"DISPATCHER","enabled":true}""")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(
+                        "You cannot demote or disable your own account"));
+        send(admin, put("/api/v1/users/" + ownId), """
+                {"firstName":"Ada","lastName":"Admin","email":"admin@selfx.test",
+                 "role":"COMPANY_ADMIN","enabled":false}""")
+                .andExpect(status().isConflict());
+        send(admin, put("/api/v1/users/" + ownId), """
+                {"firstName":"Ada","lastName":"Admin","email":"admin@selfx.test",
+                 "role":"CUSTOMER","enabled":true}""")
+                .andExpect(status().isBadRequest());
+        send(admin, delete("/api/v1/users/" + ownId)).andExpect(status().isConflict());
+
+        // Nothing changed, and a harmless self-update still works.
+        send(admin, put("/api/v1/users/" + ownId), """
+                {"firstName":"Ada","lastName":"Renamed","email":"admin@selfx.test",
+                 "role":"COMPANY_ADMIN","enabled":true}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastName").value("Renamed"))
+                .andExpect(jsonPath("$.enabled").value(true));
+
+        // The guard is self-only: another admin can be demoted and disabled.
+        long secondId = id(send(admin, post("/api/v1/users"), """
+                {"firstName":"Second","lastName":"Admin","email":"second@selfx.test",
+                 "password":"password123","role":"COMPANY_ADMIN"}""")
+                .andExpect(status().isCreated()));
+        send(admin, put("/api/v1/users/" + secondId), """
+                {"firstName":"Second","lastName":"Admin","email":"second@selfx.test",
+                 "role":"DISPATCHER","enabled":true}""")
+                .andExpect(status().isOk());
+        send(admin, delete("/api/v1/users/" + secondId))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void driverPhoneIsUniqueAcrossCompanies() throws Exception {
+        String adminA = register("Phna", "phna");
+        String adminB = register("Phnb", "phnb");
+        String nextYear = LocalDate.now().plusYears(1).toString();
+        createDriver(adminA, "PHNA-1", "+14155550301");
+
+        // Same number, different formatting, different company: rejected,
+        // because driver OTP sign-in resolves numbers globally.
+        send(adminB, post("/api/v1/drivers"), """
+                {"driverCode":"PHNB-1","firstName":"Copy","lastName":"Cat",
+                 "phoneNumber":"+1 415-555-0301","licenseNumber":"LIC-B1",
+                 "licenseExpiryDate":"%s"}""".formatted(nextYear))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(
+                        "Another driver already uses this phone number"));
+        send(adminB, get("/api/v1/drivers")).andExpect(jsonPath("$.length()").value(0));
+
+        long bDriver = createDriver(adminB, "PHNB-1", "+14155550302");
+        send(adminB, put("/api/v1/drivers/" + bDriver), """
+                {"driverCode":"PHNB-1","firstName":"Dee","lastName":"Driver",
+                 "phoneNumber":"+14155550301","licenseNumber":"LIC-PHNB-1",
+                 "licenseExpiryDate":"%s"}""".formatted(nextYear))
+                .andExpect(status().isBadRequest());
+        send(adminB, get("/api/v1/drivers/" + bDriver))
+                .andExpect(jsonPath("$.phoneNumber").value("+14155550302"));
+
+        // Keeping your own number (reformatted) still works.
+        send(adminB, put("/api/v1/drivers/" + bDriver), """
+                {"driverCode":"PHNB-1","firstName":"Dee","lastName":"Driver",
+                 "phoneNumber":"1 415 555 0302","licenseNumber":"LIC-PHNB-1",
+                 "licenseExpiryDate":"%s"}""".formatted(nextYear))
+                .andExpect(status().isOk());
     }
 
     @Test

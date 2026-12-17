@@ -571,13 +571,14 @@ class InvoiceOpsEndpointTests {
         send(seed.admin(), get("/api/v1/ndr"))
                 .andExpect(jsonPath("$.length()").value(0));
 
-        // Current behaviour: resolving an already-resolved attempt is not
-        // rejected; it silently overwrites the resolution note.
-        JsonNode resolvedAgain = body(send(seed.admin(),
-                post("/api/v1/ndr/" + attemptId + "/resolve"),
-                "{\"note\":\"second resolve\"}").andExpect(status().isOk()));
-        assertEquals(true, resolvedAgain.get("resolved").asBoolean());
-        assertEquals("second resolve", resolvedAgain.get("resolutionNote").asText());
+        // Resolving again conflicts and leaves the original resolution intact.
+        send(seed.admin(), post("/api/v1/ndr/" + attemptId + "/resolve"),
+                "{\"note\":\"second resolve\",\"reattemptOn\":\"%s\"}"
+                        .formatted(LocalDate.now(ZoneOffset.UTC).plusDays(3)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("This attempt is already resolved"));
+        send(seed.admin(), get("/api/v1/ndr"))
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
@@ -725,12 +726,15 @@ class InvoiceOpsEndpointTests {
         assertEquals("UTR-1", remitted.get("remittanceRef").asText());
         assertTrue(!remitted.get("remittedAt").isNull());
 
-        // Current behaviour: remitting again overwrites the reference.
+        // Remitting again conflicts; the original reference/timestamp stand.
         send(seed.admin(), post("/api/v1/cod/" + codId + "/remit"),
-                "{\"reference\":\"UTR-2\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.remittanceRef").value("UTR-2"));
+                "{\"reference\":\"UTR-2\"}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error")
+                        .value("Cash was already remitted for this shipment"));
         send(seed.admin(), get("/api/v1/cod"))
-                .andExpect(jsonPath("$[0].status").value("REMITTED"));
+                .andExpect(jsonPath("$[0].status").value("REMITTED"))
+                .andExpect(jsonPath("$[0].remittanceRef").value("UTR-1"))
+                .andExpect(jsonPath("$[0].remittedAt").isNotEmpty());
     }
 
     @Test

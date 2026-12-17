@@ -483,7 +483,8 @@ class ShipmentTrackingDocumentEndpointTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.shipmentNumber").value(number))
                 .andExpect(jsonPath("$.currentStatus").value("ACCEPTED"))
-                .andExpect(jsonPath("$.pickupLocation").value("10 Pickup Road"))
+                .andExpect(jsonPath("$.pickupLocation").isEmpty())
+                .andExpect(jsonPath("$.deliveryLocation").isEmpty())
                 .andExpect(jsonPath("$.latestLocation").isEmpty())
                 .andExpect(jsonPath("$.locationHistory").isEmpty())
                 .andExpect(jsonPath("$.customerPhone").doesNotExist())
@@ -493,6 +494,8 @@ class ShipmentTrackingDocumentEndpointTests {
         // Signing in does not change the public view either.
         send(admin, get("/api/v1/tracking/" + number))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pickupLocation").isEmpty())
+                .andExpect(jsonPath("$.deliveryLocation").isEmpty())
                 .andExpect(jsonPath("$.latestLocation").isEmpty())
                 .andExpect(jsonPath("$.locationHistory").isEmpty());
         mockMvc.perform(get("/api/v1/tracking/SHP-0000-UNKNOWN"))

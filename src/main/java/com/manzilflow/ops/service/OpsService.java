@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 
+import com.manzilflow.common.exception.DataConflictException;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.company.entity.Company;
 import com.manzilflow.driver.entity.Driver;
@@ -89,6 +90,9 @@ public class OpsService {
         DeliveryAttempt attempt = attempts.findById(attemptId)
                 .filter(a -> a.getShipment().getCompany().getId().equals(company.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Attempt not found"));
+        if (attempt.isResolved()) {
+            throw new DataConflictException("This attempt is already resolved");
+        }
         attempt.setResolved(true);
         attempt.setResolutionNote(request.note());
         if (request.reattemptOn() != null) {
@@ -179,6 +183,9 @@ public class OpsService {
     @Transactional
     public CodResponse remit(Authentication auth, Long id, String reference) {
         CodEntry entry = ownCod(auth, id);
+        if (entry.getRemittedAt() != null) {
+            throw new DataConflictException("Cash was already remitted for this shipment");
+        }
         if (entry.getHandedOverAt() == null) {
             throw new IllegalArgumentException("Record the driver's cash handover first");
         }

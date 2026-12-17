@@ -358,7 +358,9 @@ class CustomerPortalConcernReturnEndpointTests {
         send(owner.token(), get("/api/v1/customer/shipments/" + shipmentId + "/tracking"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentStatus").value("CREATED"))
-                .andExpect(jsonPath("$.shipmentNumber").isNotEmpty());
+                .andExpect(jsonPath("$.shipmentNumber").isNotEmpty())
+                .andExpect(jsonPath("$.pickupLocation").value("10 Pickup Road"))
+                .andExpect(jsonPath("$.deliveryLocation").value("25 Delivery Avenue"));
 
         send(other.token(), get("/api/v1/customer/shipments/" + shipmentId))
                 .andExpect(status().isNotFound());
@@ -388,7 +390,13 @@ class CustomerPortalConcernReturnEndpointTests {
         String resend = "/api/v1/customer/shipments/" + shipmentId + "/delivery-otp/resend";
         // The code was just sent, so an immediate resend hits the cooldown.
         send(owner.token(), post(resend)).andExpect(status().isBadRequest());
-        send(other.token(), post(resend)).andExpect(status().isBadRequest());
+        // Another customer's shipment is indistinguishable from a missing one.
+        send(other.token(), post(resend)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Shipment not found"));
+        send(owner.token(),
+                post("/api/v1/customer/shipments/999999999/delivery-otp/resend"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Shipment not found"));
 
         jdbcTemplate.update(
                 "update shipment_delivery_otps set last_sent_at = ? where shipment_id = ?",
@@ -400,6 +408,29 @@ class CustomerPortalConcernReturnEndpointTests {
         send(owner.token(),
                 post("/api/v1/customer/shipments/" + createdId + "/delivery-otp/resend"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void publicTrackingOmitsAddressesButCustomerTrackingKeepsThem() throws Exception {
+        Company company = company();
+        Acct owner = customer();
+        long shipmentId = shipment(company.token(), owner.phone());
+        String number = body(send(owner.token(),
+                get("/api/v1/customer/shipments/" + shipmentId)))
+                .get("shipmentNumber").asText();
+
+        // Sequential numbers are guessable, so the public view hides addresses.
+        send(null, get("/api/v1/tracking/" + number))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentStatus").value("CREATED"))
+                .andExpect(jsonPath("$.pickupLocation").isEmpty())
+                .andExpect(jsonPath("$.deliveryLocation").isEmpty())
+                .andExpect(jsonPath("$.latestLocation").isEmpty());
+        // The owning customer still sees the full addresses.
+        send(owner.token(), get("/api/v1/customer/shipments/" + shipmentId + "/tracking"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pickupLocation").value("10 Pickup Road"))
+                .andExpect(jsonPath("$.deliveryLocation").value("25 Delivery Avenue"));
     }
 
     // --------------------------------------------------------------- concerns
@@ -484,6 +515,55 @@ class CustomerPortalConcernReturnEndpointTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RESOLVED"))
                 .andExpect(jsonPath("$.companyResponse").value("We are checking"));
+    }
+
+    @Test
+    void concernStatusTransitionsAreForwardOnly() throws Exception {
+        Company company = company();
+        Acct owner = customer();
+        long shipmentId = shipment(company.token(), owner.phone());
+        long concernId = concern(owner.token(), shipmentId);
+        String path = "/api/v1/concerns/" + concernId;
+
+        send(company.token(), patch(path), "{\"status\":\"IN_PROGRESS\"}")
+                .andExpect(status().isOk());
+        send(company.token(), patch(path), "{\"status\":\"OPEN\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(
+                        "Invalid concern status transition from IN_PROGRESS to OPEN"));
+        send(company.token(), patch(path), "{\"status\":\"RESOLVED\"}")
+                .andExpect(status().isOk());
+        send(company.token(), patch(path), "{\"status\":\"IN_PROGRESS\"}")
+                .andExpect(status().isConflict());
+        // Same-status is an idempotent no-op; a rejected combined update
+        // applies nothing, including the company response.
+        send(company.token(), patch(path), "{\"status\":\"RESOLVED\"}")
+                .andExpect(status().isOk());
+        send(company.token(), patch(path),
+                "{\"status\":\"OPEN\",\"companyResponse\":\"should not stick\"}")
+                .andExpect(status().isConflict());
+        send(owner.token(), get("/api/v1/customer/concerns/" + concernId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.companyResponse").isEmpty());
+
+        send(company.token(), patch(path), "{\"status\":\"CLOSED\"}")
+                .andExpect(status().isOk());
+        for (String reopen : new String[] {"OPEN", "IN_PROGRESS", "RESOLVED"}) {
+            send(company.token(), patch(path),
+                    "{\"status\":\"%s\"}".formatted(reopen))
+                    .andExpect(status().isConflict());
+        }
+        send(owner.token(), get("/api/v1/customer/concerns/" + concernId))
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+
+        // Forward skips stay allowed: resolve or close straight from OPEN.
+        long secondId = concern(owner.token(), shipmentId);
+        send(company.token(), patch("/api/v1/concerns/" + secondId),
+                "{\"status\":\"RESOLVED\"}").andExpect(status().isOk());
+        long thirdId = concern(owner.token(), shipmentId);
+        send(company.token(), patch("/api/v1/concerns/" + thirdId),
+                "{\"status\":\"CLOSED\"}").andExpect(status().isOk());
     }
 
     @Test
