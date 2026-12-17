@@ -9,6 +9,7 @@ import com.manzilflow.shipment.entity.Shipment;
 public record CustomerShipmentResponse(
         Long id,
         String shipmentNumber,
+        String publicTrackingToken,
         String status,
         String pickupAddress,
         String deliveryAddress,
@@ -24,7 +25,8 @@ public record CustomerShipmentResponse(
             String deliveryOtp,
             Instant deliveryOtpExpiresAt) {
         return new CustomerShipmentResponse(
-                shipment.getId(), shipment.getShipmentNumber(), shipment.getStatus().name(),
+                shipment.getId(), shipment.getShipmentNumber(),
+                shipment.getPublicTrackingToken(), shipment.getStatus().name(),
                 shipment.getPickupAddress(), shipment.getDeliveryAddress(),
                 shipment.getEstimatedDeliveryDate(), "DELIVERED".equals(shipment.getStatus().name()),
                 deliveryOtp, deliveryOtpExpiresAt, timeline);

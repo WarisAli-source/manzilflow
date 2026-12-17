@@ -71,6 +71,7 @@ class DeliveryAndVisibilityIntegrationTests {
                  "weight":10}""").andExpect(status().isCreated()));
         long shipmentId = shipment.get("id").asLong();
         String number = shipment.get("shipmentNumber").asText();
+        String trackingToken = shipment.get("publicTrackingToken").asText();
         send(admin, post("/api/v1/shipments/" + shipmentId + "/assignment"),
                 "{\"driverId\":%d,\"vehicleId\":%d}".formatted(driverId, vehicleId))
                 .andExpect(status().isOk());
@@ -82,8 +83,11 @@ class DeliveryAndVisibilityIntegrationTests {
                 {"shipmentId":%d,"latitude":19.07,"longitude":72.87}""".formatted(shipmentId))
                 .andExpect(status().isOk());
 
-        // Anyone can read the status, but not where the driver is.
+        // With the tracking token anyone can read the status, but not where
+        // the driver is; without it the sequential number alone 404s.
         mockMvc.perform(get("/api/v1/tracking/" + number))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/tracking/" + number).param("token", trackingToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentStatus").value("OUT_FOR_DELIVERY"))
                 .andExpect(jsonPath("$.latestLocation").isEmpty())

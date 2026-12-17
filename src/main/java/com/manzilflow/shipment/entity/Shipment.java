@@ -16,6 +16,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -28,6 +29,19 @@ public class Shipment extends BaseEntity {
 
     @Column(name = "shipment_number", nullable = false, unique = true, length = 30)
     private String shipmentNumber;
+
+    // Unguessable token required by the public tracking endpoint. Shipment
+    // numbers are sequential, so the number alone must never be enough to
+    // read a shipment's status/timeline/company publicly.
+    @Column(name = "public_tracking_token", nullable = false, unique = true, length = 64)
+    private String publicTrackingToken;
+
+    @PrePersist
+    void generatePublicTrackingToken() {
+        if (publicTrackingToken == null || publicTrackingToken.isBlank()) {
+            publicTrackingToken = java.util.UUID.randomUUID().toString().replace("-", "");
+        }
+    }
 
     @Column(name = "customer_name", nullable = false, length = 255)
     private String customerName;

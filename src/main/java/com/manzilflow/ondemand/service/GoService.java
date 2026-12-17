@@ -118,7 +118,9 @@ public class GoService {
 
     @Transactional
     public OrderResponse rate(Authentication authentication, Long id, int rating) {
-        GoOrder order = ownOrder(authentication, id);
+        // Row lock so two concurrent ratings cannot both pass the
+        // already-rated check; the loser re-reads the committed rating.
+        GoOrder order = ownOrderForUpdate(authentication, id);
         if (order.getStatus() != GoStatus.DELIVERED) {
             throw new IllegalArgumentException("Only delivered orders can be rated");
         }
@@ -335,6 +337,12 @@ public class GoService {
         Customer customer = currentCustomer(authentication);
         return orders.findById(id)
                 .filter(o -> o.getCustomer().getId().equals(customer.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+    }
+
+    private GoOrder ownOrderForUpdate(Authentication authentication, Long id) {
+        Customer customer = currentCustomer(authentication);
+        return orders.findByIdAndCustomerIdForUpdate(id, customer.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
     }
 

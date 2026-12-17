@@ -3,6 +3,12 @@ package com.manzilflow;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1119,6 +1125,67 @@ class InvoiceOpsEndpointTests {
                 .andExpect(status().isForbidden());
         send(dispatcher, delete("/api/v1/rate-cards/" + cardId))
                 .andExpect(status().isForbidden());
+    }
+
+
+    @Test
+    void concurrentNdrResolveExactlyOneWins() throws Exception {
+        Seed seed = seed("ndrrace", 21);
+        outForDelivery(seed);
+        long attemptId = body(send(seed.driver(),
+                post("/api/v1/shipments/" + seed.shipmentId() + "/failed-attempt"),
+                "{\"reason\":\"NOT_HOME\"}").andExpect(status().isCreated()))
+                .get("id").asLong();
+        String resolve = "/api/v1/ndr/" + attemptId + "/resolve";
+        // The attempt row lock serialises concurrent resolves.
+        List<Integer> statuses = concurrentStatuses(
+                () -> send(seed.admin(), post(resolve), "{\"note\":\"first\"}")
+                        .andReturn().getResponse().getStatus(),
+                () -> send(seed.dispatcher(), post(resolve), "{\"note\":\"second\"}")
+                        .andReturn().getResponse().getStatus());
+        assertEquals(List.of(200, 409), statuses.stream().sorted().toList());
+        send(seed.admin(), get("/api/v1/ndr")).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void concurrentCodRemitExactlyOneWins() throws Exception {
+        Seed seed = seed("codrace", 22);
+        outForDelivery(seed);
+        String cod = "/api/v1/cod/shipments/" + seed.shipmentId();
+        long codId = body(send(seed.admin(), put(cod), "{\"amount\":100}")
+                .andExpect(status().isOk())).get("id").asLong();
+        send(seed.driver(), post(cod + "/collect")).andExpect(status().isOk());
+        send(seed.dispatcher(), post("/api/v1/cod/" + codId + "/handover"))
+                .andExpect(status().isOk());
+        String remit = "/api/v1/cod/" + codId + "/remit";
+        // The COD row lock serialises concurrent remits; the loser's
+        // reference must not overwrite the winner's.
+        List<Integer> statuses = concurrentStatuses(
+                () -> send(seed.admin(), post(remit), "{\"reference\":\"UTR-A\"}")
+                        .andReturn().getResponse().getStatus(),
+                () -> send(seed.dispatcher(), post(remit), "{\"reference\":\"UTR-B\"}")
+                        .andReturn().getResponse().getStatus());
+        assertEquals(List.of(200, 409), statuses.stream().sorted().toList());
+        JsonNode after = body(send(seed.admin(), get("/api/v1/cod"))
+                .andExpect(status().isOk()));
+        assertEquals("REMITTED", after.get(0).get("status").asText());
+        String ref = after.get(0).get("remittanceRef").asText();
+        assertTrue(ref.equals("UTR-A") || ref.equals("UTR-B"));
+    }
+
+    /** Runs both calls from a common start gate and returns their statuses. */
+    private List<Integer> concurrentStatuses(Callable<Integer> first,
+                                             Callable<Integer> second) throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<Integer> a = pool.submit(() -> { start.await(); return first.call(); });
+            Future<Integer> b = pool.submit(() -> { start.await(); return second.call(); });
+            start.countDown();
+            return List.of(a.get(60, TimeUnit.SECONDS), b.get(60, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     // ----------------------------------------------------------------- helpers

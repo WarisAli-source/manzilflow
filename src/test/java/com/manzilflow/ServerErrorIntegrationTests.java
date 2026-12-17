@@ -27,7 +27,7 @@ class ServerErrorIntegrationTests {
 
     @Test
     void serverErrorIsNotReportedAsSignedOut() throws Exception {
-        when(shipmentService.track("BOOM")).thenThrow(new IllegalStateException("boom"));
+        when(shipmentService.track("BOOM", null)).thenThrow(new IllegalStateException("boom"));
 
         HttpResponse<String> response = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create(

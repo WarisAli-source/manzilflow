@@ -26,4 +26,9 @@ public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from GoOrder o where o.id = :id")
     Optional<GoOrder> findByIdForUpdate(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from GoOrder o where o.id = :id and o.customer.id = :customerId")
+    Optional<GoOrder> findByIdAndCustomerIdForUpdate(@Param("id") Long id,
+                                                    @Param("customerId") Long customerId);
 }

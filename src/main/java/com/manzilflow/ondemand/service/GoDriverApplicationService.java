@@ -219,9 +219,7 @@ public class GoDriverApplicationService {
         // Driver phone numbers are globally unique: OTP sign-in resolves a
         // number across all companies and refuses ambiguous numbers.
         String digits = PhoneNumbers.digits(app.getPhoneNumber());
-        boolean phoneTaken = digits.length() >= 4 && drivers
-                .findAllByPhoneSuffix(digits.substring(digits.length() - 4)).stream()
-                .anyMatch(other -> PhoneNumbers.digits(other.getPhoneNumber()).equals(digits));
+        boolean phoneTaken = !drivers.findAllByNormalisedPhoneNumber(digits).isEmpty();
         if (phoneTaken) throw new DataConflictException("Another driver already uses this phone number.");
         Company pool = companies.findByEmailIgnoreCase(POOL_EMAIL).orElseGet(() -> {
             Company c = new Company();

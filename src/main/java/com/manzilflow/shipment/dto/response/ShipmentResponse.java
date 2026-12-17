@@ -12,6 +12,7 @@ import java.util.List;
 public record ShipmentResponse(
         Long id,
         String shipmentNumber,
+        String publicTrackingToken,
         String customerName,
         String customerPhone,
         String customerEmail,
@@ -33,6 +34,7 @@ public record ShipmentResponse(
         return new ShipmentResponse(
                 shipment.getId(),
                 shipment.getShipmentNumber(),
+                shipment.getPublicTrackingToken(),
                 shipment.getCustomerName(),
                 shipment.getCustomerPhone(),
                 shipment.getCustomerEmail(),

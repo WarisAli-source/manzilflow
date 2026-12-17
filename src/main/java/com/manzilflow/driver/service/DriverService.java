@@ -94,17 +94,16 @@ public class DriverService {
     // Phone numbers are unique across all companies, not just this one:
     // driver OTP sign-in resolves a number globally and refuses ambiguous
     // numbers, so a second company reusing one would lock both drivers out.
-    // Follow-up: persist a normalised phone column and add a unique index
-    // once existing duplicates are cleaned up.
+    // The normalised_phone_number unique index (V38) is the backstop for
+    // concurrent creates; this check gives the friendly error first.
     private void ensurePhoneAvailable(String phoneNumber, Long excludedId) {
         String digits = PhoneNumbers.digits(phoneNumber);
         if (digits.length() < 10) {
             throw new IllegalArgumentException("Enter a valid driver phone number");
         }
-        boolean taken = driverRepository.findAllByPhoneSuffix(digits.substring(digits.length() - 4))
+        boolean taken = driverRepository.findAllByNormalisedPhoneNumber(digits)
                 .stream()
-                .anyMatch(other -> !other.getId().equals(excludedId)
-                        && PhoneNumbers.digits(other.getPhoneNumber()).equals(digits));
+                .anyMatch(other -> !other.getId().equals(excludedId));
         if (taken) {
             throw new IllegalArgumentException(
                     "Another driver already uses this phone number");

@@ -128,9 +128,8 @@ public class DriverAuthService {
             return Optional.empty();
         }
         List<Driver> matches = driverRepository
-                .findAllByPhoneSuffix(digits.substring(digits.length() - 4)).stream()
+                .findAllByNormalisedPhoneNumber(digits).stream()
                 .filter(driver -> driver.isActive() && driver.getCompany().isActive())
-                .filter(driver -> PhoneNumbers.digits(driver.getPhoneNumber()).equals(digits))
                 .toList();
         if (matches.size() != 1) {
             log.warn("event=driver.login.rejected reason={}",

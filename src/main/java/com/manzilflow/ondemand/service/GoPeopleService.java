@@ -98,6 +98,11 @@ public class GoPeopleService {
     public DriverActivity recordSettlement(Long applicationId, SettlementRequest request) {
         GoDriverApplication app = applications.findById(applicationId).orElseThrow(() -> new ResourceNotFoundException("Application not found"));
         if (app.getDriverId() == null) throw new IllegalArgumentException("This driver is not approved yet.");
+        // Lock the driver row so concurrent settlements serialise: the due
+        // amount is computed and checked under the lock, so two settlements
+        // that each fit the due cannot both land and over-settle.
+        drivers.findByIdForUpdate(app.getDriverId())
+                .orElseThrow(() -> new ResourceNotFoundException("Driver not found"));
         if (request.amount().compareTo(driverActivity(applicationId).due()) > 0) {
             throw new IllegalArgumentException("Settlement exceeds the commission due");
         }

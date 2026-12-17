@@ -471,6 +471,8 @@ class ShipmentTrackingDocumentEndpointTests {
         JsonNode shipment = createShipment(admin, "+14155553083");
         long shipmentId = shipment.get("id").asLong();
         String number = shipment.get("shipmentNumber").asText();
+        String token = shipment.get("publicTrackingToken").asText();
+        assertTrue(token.length() >= 32);
         assign(admin, shipmentId, driverId, vehicleId);
         move(driver, shipmentId, "ACCEPTED").andExpect(status().isOk());
         send(driver, post("/api/v1/tracking/locations"),
@@ -478,8 +480,15 @@ class ShipmentTrackingDocumentEndpointTests {
                         .formatted(shipmentId))
                 .andExpect(status().isOk());
 
-        // Anyone can read the status, but never where the driver is or who receives it.
+        // The sequential number alone is not enough: no token and a wrong
+        // token both 404, so shipments cannot be enumerated publicly.
         mockMvc.perform(get("/api/v1/tracking/" + number))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/tracking/" + number).param("token", "guessed"))
+                .andExpect(status().isNotFound());
+        // With the unguessable token, anyone can read the status, but never
+        // where the driver is or who receives it.
+        mockMvc.perform(get("/api/v1/tracking/" + number).param("token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.shipmentNumber").value(number))
                 .andExpect(jsonPath("$.currentStatus").value("ACCEPTED"))
@@ -492,13 +501,14 @@ class ShipmentTrackingDocumentEndpointTests {
                 .andExpect(jsonPath("$.timeline.length()").value(3))
                 .andExpect(jsonPath("$.timeline[2].status").value("ACCEPTED"));
         // Signing in does not change the public view either.
-        send(admin, get("/api/v1/tracking/" + number))
+        send(admin, get("/api/v1/tracking/" + number).param("token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pickupLocation").isEmpty())
                 .andExpect(jsonPath("$.deliveryLocation").isEmpty())
                 .andExpect(jsonPath("$.latestLocation").isEmpty())
                 .andExpect(jsonPath("$.locationHistory").isEmpty());
-        mockMvc.perform(get("/api/v1/tracking/SHP-0000-UNKNOWN"))
+        mockMvc.perform(get("/api/v1/tracking/SHP-0000-UNKNOWN")
+                        .param("token", token))
                 .andExpect(status().isNotFound());
     }
 

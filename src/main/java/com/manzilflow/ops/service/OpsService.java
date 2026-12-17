@@ -87,7 +87,9 @@ public class OpsService {
     @Transactional
     public AttemptResponse resolve(Authentication auth, Long attemptId, ResolveRequest request) {
         Company company = actor(auth).getCompany();
-        DeliveryAttempt attempt = attempts.findById(attemptId)
+        // Row lock: concurrent resolves serialise, so exactly one wins and
+        // the other sees resolved=true and conflicts.
+        DeliveryAttempt attempt = attempts.findByIdForUpdate(attemptId)
                 .filter(a -> a.getShipment().getCompany().getId().equals(company.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Attempt not found"));
         if (attempt.isResolved()) {
@@ -182,7 +184,9 @@ public class OpsService {
 
     @Transactional
     public CodResponse remit(Authentication auth, Long id, String reference) {
-        CodEntry entry = ownCod(auth, id);
+        // Row lock: concurrent remits serialise, so exactly one records the
+        // remittance and the other conflicts instead of overwriting it.
+        CodEntry entry = ownCodForUpdate(auth, id);
         if (entry.getRemittedAt() != null) {
             throw new DataConflictException("Cash was already remitted for this shipment");
         }
@@ -197,6 +201,13 @@ public class OpsService {
     private CodEntry ownCod(Authentication auth, Long id) {
         Company company = actor(auth).getCompany();
         return cod.findById(id).filter(e -> e.getCompany().getId().equals(company.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("COD entry not found"));
+    }
+
+    private CodEntry ownCodForUpdate(Authentication auth, Long id) {
+        Company company = actor(auth).getCompany();
+        return cod.findByIdForUpdate(id)
+                .filter(e -> e.getCompany().getId().equals(company.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("COD entry not found"));
     }
 

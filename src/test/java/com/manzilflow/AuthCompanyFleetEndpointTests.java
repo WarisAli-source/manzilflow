@@ -570,6 +570,10 @@ class AuthCompanyFleetEndpointTests {
         String adminB = register("Phnb", "phnb");
         String nextYear = LocalDate.now().plusYears(1).toString();
         createDriver(adminA, "PHNA-1", "+14155550301");
+        // The normalised digits form is persisted for the DB unique index.
+        assertEquals("14155550301", jdbcTemplate.queryForObject(
+                "select normalised_phone_number from drivers where driver_code = 'PHNA-1'",
+                String.class));
 
         // Same number, different formatting, different company: rejected,
         // because driver OTP sign-in resolves numbers globally.

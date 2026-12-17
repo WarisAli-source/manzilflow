@@ -2,6 +2,12 @@ package com.manzilflow;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -929,6 +935,65 @@ class GoOrderProfilePeopleEndpointTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(
                         "Settlement exceeds the commission due"));
+    }
+
+
+    @Test
+    void concurrentRatingsExactlyOneWins() throws Exception {
+        DeliveredOrder delivered = deliveredOrder();
+        String rating = "/api/v1/go/orders/" + delivered.orderId() + "/rating";
+        // Two ratings race; the order row lock serialises them, so exactly
+        // one lands and the other conflicts instead of overwriting.
+        List<Integer> statuses = concurrentStatuses(
+                () -> send(delivered.customer().token(), post(rating), "{\"rating\":5}")
+                        .andReturn().getResponse().getStatus(),
+                () -> send(delivered.customer().token(), post(rating), "{\"rating\":3}")
+                        .andReturn().getResponse().getStatus());
+        assertEquals(List.of(200, 409), statuses.stream().sorted().toList());
+        int finalRating = body(send(delivered.customer().token(),
+                get("/api/v1/go/orders/" + delivered.orderId()))
+                .andExpect(status().isOk())).get("rating").asInt();
+        assertTrue(finalRating == 5 || finalRating == 3);
+    }
+
+    @Test
+    void concurrentSettlementsCannotOverSettle() throws Exception {
+        DeliveredOrder delivered = deliveredOrder();
+        long applicationId = seedApplication(delivered.driver().driverId(),
+                GoDriverApplication.Status.APPROVED);
+        String settlements =
+                "/api/v1/platform/go/driver-applications/" + applicationId + "/settlements";
+        String activity =
+                "/api/v1/platform/go/driver-applications/" + applicationId + "/activity";
+        // Due is exactly 4.00; two concurrent full settlements race and the
+        // driver row lock ensures only one lands.
+        List<Integer> statuses = concurrentStatuses(
+                () -> send(owner(), post(settlements), "{\"amount\":4.00}")
+                        .andReturn().getResponse().getStatus(),
+                () -> send(owner(), post(settlements), "{\"amount\":4.00}")
+                        .andReturn().getResponse().getStatus());
+        assertEquals(List.of(200, 400), statuses.stream().sorted().toList());
+        JsonNode after = body(send(owner(), get(activity)).andExpect(status().isOk()));
+        assertDecimal("4.00", after.get("settled"));
+        assertDecimal("0", after.get("due"));
+        assertEquals(1, after.get("settlements").size());
+    }
+
+    /** Runs both calls from a common start gate and returns their statuses. */
+    private List<Integer> concurrentStatuses(Callable<Integer> first,
+                                             Callable<Integer> second) throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Integer> gatedFirst = () -> { start.await(); return first.call(); };
+            Callable<Integer> gatedSecond = () -> { start.await(); return second.call(); };
+            Future<Integer> a = pool.submit(gatedFirst);
+            Future<Integer> b = pool.submit(gatedSecond);
+            start.countDown();
+            return List.of(a.get(60, TimeUnit.SECONDS), b.get(60, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     // ------------------------------------------------------------- seeding

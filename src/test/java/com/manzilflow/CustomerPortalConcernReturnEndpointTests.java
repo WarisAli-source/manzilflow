@@ -415,12 +415,18 @@ class CustomerPortalConcernReturnEndpointTests {
         Company company = company();
         Acct owner = customer();
         long shipmentId = shipment(company.token(), owner.phone());
-        String number = body(send(owner.token(),
-                get("/api/v1/customer/shipments/" + shipmentId)))
-                .get("shipmentNumber").asText();
+        JsonNode own = body(send(owner.token(),
+                get("/api/v1/customer/shipments/" + shipmentId)));
+        String number = own.get("shipmentNumber").asText();
+        String token = own.get("publicTrackingToken").asText();
 
-        // Sequential numbers are guessable, so the public view hides addresses.
+        // Sequential numbers are guessable, so public tracking needs the
+        // unguessable token and still hides addresses.
         send(null, get("/api/v1/tracking/" + number))
+                .andExpect(status().isNotFound());
+        send(null, get("/api/v1/tracking/" + number).param("token", "guessed"))
+                .andExpect(status().isNotFound());
+        send(null, get("/api/v1/tracking/" + number).param("token", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentStatus").value("CREATED"))
                 .andExpect(jsonPath("$.pickupLocation").isEmpty())
