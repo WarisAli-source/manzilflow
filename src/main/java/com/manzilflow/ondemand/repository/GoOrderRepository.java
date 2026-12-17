@@ -20,6 +20,9 @@ public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
     List<GoOrder> findAllByDriverOrderByIdDesc(Driver driver);
     List<GoOrder> findAllByDriverAndStatusInOrderByIdDesc(Driver driver, Collection<GoStatus> statuses);
 
+    @Query("select avg(o.rating), count(o.rating) from GoOrder o where o.driver = :driver and o.rating is not null")
+    List<Object[]> ratingStats(@Param("driver") Driver driver);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from GoOrder o where o.id = :id")
     Optional<GoOrder> findByIdForUpdate(@Param("id") Long id);

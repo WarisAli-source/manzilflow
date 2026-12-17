@@ -130,4 +130,17 @@ public class GoController {
                                    @Valid @RequestBody FareRequest request) {
         return service.updateFare(vehicleType, request);
     }
+
+    @GetMapping("/go/driver/earnings")
+    @PreAuthorize("hasRole('DRIVER')")
+    public DriverEarnings earnings(Authentication authentication) {
+        return service.earnings(authentication);
+    }
+
+    @PostMapping("/go/driver/jobs/{id}/rate-customer")
+    @PreAuthorize("hasRole('DRIVER')")
+    public OrderResponse rateCustomer(Authentication authentication, @PathVariable Long id,
+                                      @Valid @RequestBody RatingRequest request) {
+        return service.rateCustomer(authentication, id, request.rating());
+    }
 }

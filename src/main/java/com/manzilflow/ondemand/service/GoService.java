@@ -84,19 +84,19 @@ public class GoService {
         order.setDeliveryCode(String.format("%06d", RANDOM.nextInt(1_000_000)));
         GoOrder saved = orders.save(order);
         notifier.newOrder(saved);
-        return OrderResponse.from(saved, true);
+        return forCustomer(saved);
     }
 
     @Transactional(readOnly = true)
     public List<OrderResponse> list(Authentication authentication) {
         Customer customer = currentCustomer(authentication);
         return orders.findAllByCustomerOrderByIdDesc(customer).stream()
-                .map(o -> OrderResponse.from(o, true)).toList();
+                .map(this::forCustomer).toList();
     }
 
     @Transactional(readOnly = true)
     public OrderResponse get(Authentication authentication, Long id) {
-        return OrderResponse.from(ownOrder(authentication, id), true);
+        return forCustomer(ownOrder(authentication, id));
     }
 
     @Transactional
@@ -109,7 +109,7 @@ public class GoService {
         order.setCancelledAt(Instant.now());
         order.setCancelReason(reason == null || reason.isBlank() ? "Cancelled by customer" : reason.trim());
         notifier.cancelled(order, true);
-        return OrderResponse.from(order, true);
+        return forCustomer(order);
     }
 
     @Transactional
@@ -119,7 +119,7 @@ public class GoService {
             throw new IllegalArgumentException("Only delivered orders can be rated");
         }
         order.setRating(rating);
-        return OrderResponse.from(order, true);
+        return forCustomer(order);
     }
 
     // ---- super admin ----
@@ -242,7 +242,50 @@ public class GoService {
         return OrderResponse.from(order, false);
     }
 
+    @Transactional
+    public OrderResponse rateCustomer(Authentication authentication, Long id, int rating) {
+        GoOrder order = driverOrder(authentication, id);
+        if (order.getStatus() != GoStatus.DELIVERED) {
+            throw new IllegalArgumentException("Only delivered orders can be rated");
+        }
+        order.setCustomerRating(rating);
+        return OrderResponse.from(order, false);
+    }
+
+    @Transactional(readOnly = true)
+    public DriverEarnings earnings(Authentication authentication) {
+        Driver driver = currentDriver(authentication);
+        java.time.ZoneId zone = java.time.ZoneId.of("Asia/Kolkata");
+        java.time.LocalDate today = java.time.LocalDate.now(zone);
+        java.time.LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
+        BigDecimal day = BigDecimal.ZERO, week = BigDecimal.ZERO, month = BigDecimal.ZERO, total = BigDecimal.ZERO;
+        int trips = 0, ratings = 0, sum = 0;
+        List<GoOrder> delivered = new java.util.ArrayList<>();
+        for (GoOrder o : orders.findAllByDriverOrderByIdDesc(driver)) {
+            if (o.getStatus() != GoStatus.DELIVERED) continue;
+            trips++;
+            delivered.add(o);
+            BigDecimal fare = o.getFare();
+            total = total.add(fare);
+            java.time.LocalDate when = (o.getDeliveredAt() == null ? o.getCreatedAt() : o.getDeliveredAt()).atZone(zone).toLocalDate();
+            if (when.equals(today)) day = day.add(fare);
+            if (!when.isBefore(weekStart)) week = week.add(fare);
+            if (when.getYear() == today.getYear() && when.getMonth() == today.getMonth()) month = month.add(fare);
+            if (o.getRating() != null) { ratings++; sum += o.getRating(); }
+        }
+        return new DriverEarnings(day, week, month, total, trips, ratings == 0 ? null : (double) sum / ratings, ratings,
+                delivered.stream().limit(20).map(o -> OrderResponse.from(o, false)).toList());
+    }
+
     // ---- helpers ----
+
+    private OrderResponse forCustomer(GoOrder order) {
+        OrderResponse response = OrderResponse.from(order, true);
+        if (order.getDriver() == null) return response;
+        Object[] stats = orders.ratingStats(order.getDriver()).get(0);
+        Double average = stats[0] == null ? null : ((Number) stats[0]).doubleValue();
+        return response.withDriverRating(average, ((Number) stats[1]).intValue());
+    }
 
     private BigDecimal distance(BigDecimal pLat, BigDecimal pLng, BigDecimal dLat, BigDecimal dLng) {
         return GoPricing.roadDistanceKm(pLat.doubleValue(), pLng.doubleValue(),
