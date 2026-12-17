@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.notification.entity.EmailOutbox;
 import com.manzilflow.notification.repository.EmailOutboxRepository;
 import org.slf4j.Logger;
@@ -84,7 +85,8 @@ public class EmailOutboxService {
     /** Puts a failed or expired email back in the queue for another round of retries. */
     @Transactional
     public void requeue(Long id) {
-        EmailOutbox row = repository.findById(id).orElseThrow();
+        EmailOutbox row = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Email not found"));
         if ("SENT".equals(row.getStatus())) {
             return;
         }

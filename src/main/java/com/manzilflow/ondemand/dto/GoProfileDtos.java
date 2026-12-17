@@ -2,6 +2,8 @@ package com.manzilflow.ondemand.dto;
 
 import java.util.List;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,8 +23,8 @@ public final class GoProfileDtos {
     public record PlaceRequest(
             @NotBlank @Size(max = 30) String label,
             @NotBlank @Size(max = 300) String address,
-            @NotNull Double lat,
-            @NotNull Double lng) {}
+            @NotNull @DecimalMin("-90") @DecimalMax("90") Double lat,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") Double lng) {}
 
     public record PlaceResponse(Long id, String label, String address, double lat, double lng) {}
 

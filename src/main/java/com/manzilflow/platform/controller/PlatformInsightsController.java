@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import com.manzilflow.platform.service.PlatformInsightsService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import com.manzilflow.platform.service.PlatformInsightsService.*;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +18,7 @@ public class PlatformInsightsController {
 
     public record PaymentBody(BigDecimal amount, int months, String method, String reference) {}
     public record AnnouncementBody(String message, String severity, Integer days) {}
-    public record ActiveBody(boolean active) {}
+    public record ActiveBody(@NotNull Boolean active) {}
 
     private final PlatformInsightsService service;
 
@@ -63,7 +65,7 @@ public class PlatformInsightsController {
 
     @PatchMapping("/platform/announcements/{id}")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public AnnouncementView toggle(@PathVariable Long id, @RequestBody ActiveBody body) {
+    public AnnouncementView toggle(@PathVariable Long id, @Valid @RequestBody ActiveBody body) {
         return service.setAnnouncementActive(id, body.active());
     }
 
