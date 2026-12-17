@@ -108,8 +108,9 @@ public class GoService {
     @Transactional(readOnly = true)
     public List<OrderResponse> list(Authentication authentication) {
         Customer customer = currentCustomer(authentication);
+        java.util.Map<Long, Object[]> cache = new java.util.HashMap<>();
         return orders.findAllByCustomerOrderByIdDesc(customer).stream()
-                .map(this::forCustomer).toList();
+                .map(o -> forCustomer(o, cache)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -405,12 +406,14 @@ public class GoService {
         Driver driver = currentDriver(authentication);
         if (!driver.isGoOnline() || !driver.isActive() || hasActiveJob(driver)) return List.of();
         List<AvailableJob> result = new java.util.ArrayList<>();
-        for (GoOrder o : orders.findAllByStatusOrderByIdAsc(GoStatus.REQUESTED)) {
+        java.util.Map<String, BigDecimal> pcts = new java.util.HashMap<>();
+        fares.findAll().forEach(f -> pcts.put(f.getVehicleType(), f.getCommissionPct()));
+        for (GoOrder o : orders.findTop50ByStatusOrderByIdAsc(GoStatus.REQUESTED)) {
             if (!boardEligible(driver, o)) continue;
             BigDecimal away = pickupDistanceKm(driver, o);
             result.add(new AvailableJob(o.getId(), o.getVehicleType(), o.getPickupAddress(), o.getPickupLat(),
                     o.getPickupLng(), o.getDropAddress(), o.getDropLat(), o.getDropLng(), o.getItemDescription(),
-                    o.getDistanceKm(), o.getFare(), earnFor(o), away, o.getPaymentMode(), o.getCreatedAt()));
+                    o.getDistanceKm(), o.getFare(), earnFor(o, pcts), away, o.getPaymentMode(), o.getCreatedAt()));
         }
         result.sort(java.util.Comparator.comparing(
                 (AvailableJob j) -> j.pickupDistanceKm() == null ? BigDecimal.valueOf(9999) : j.pickupDistanceKm()));
@@ -526,8 +529,8 @@ public class GoService {
         return type == null || type.isBlank() || type.equalsIgnoreCase(order.getVehicleType());
     }
 
-    private BigDecimal earnFor(GoOrder o) {
-        BigDecimal pct = fares.findById(o.getVehicleType()).map(GoFareRule::getCommissionPct).orElse(BigDecimal.ZERO);
+    private BigDecimal earnFor(GoOrder o, java.util.Map<String, BigDecimal> pcts) {
+        BigDecimal pct = pcts.getOrDefault(o.getVehicleType(), BigDecimal.ZERO);
         BigDecimal cut = o.getFare().multiply(pct).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
         return o.getFare().subtract(cut);
     }
@@ -535,8 +538,7 @@ public class GoService {
     private DriverProfile profileOf(Driver d) {
         Object[] stats = orders.ratingStats(d).get(0);
         Double avg = stats[0] == null ? null : ((Number) stats[0]).doubleValue();
-        int trips = (int) orders.findAllByDriverOrderByIdDesc(d).stream()
-                .filter(o -> o.getStatus() == GoStatus.DELIVERED).count();
+        int trips = (int) orders.countByDriverAndStatus(d, GoStatus.DELIVERED);
         String email = users.findByDriver(d).map(u -> u.getEmail()).orElse(null);
         return new DriverProfile(d.getId(), d.getFirstName() + " " + d.getLastName(), d.getPhoneNumber(), email,
                 d.getGoVehicleType(), d.getVehicleNumber(), d.isIndependent(), d.isGoOnline(), avg,
@@ -546,9 +548,13 @@ public class GoService {
     // ---- helpers ----
 
     private OrderResponse forCustomer(GoOrder order) {
+        return forCustomer(order, new java.util.HashMap<>());
+    }
+
+    private OrderResponse forCustomer(GoOrder order, java.util.Map<Long, Object[]> cache) {
         OrderResponse response = OrderResponse.from(order, true);
         if (order.getDriver() == null) return response;
-        Object[] stats = orders.ratingStats(order.getDriver()).get(0);
+        Object[] stats = cache.computeIfAbsent(order.getDriver().getId(), id -> orders.ratingStats(order.getDriver()).get(0));
         Double average = stats[0] == null ? null : ((Number) stats[0]).doubleValue();
         return response.withDriverRating(average, ((Number) stats[1]).intValue());
     }

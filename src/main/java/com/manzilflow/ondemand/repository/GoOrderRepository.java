@@ -15,12 +15,19 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByCustomerOrderByIdDesc(Customer customer);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByOrderByIdDesc();
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByDriverOrderByIdDesc(Driver driver);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByDriverAndStatusInOrderByIdDesc(Driver driver, Collection<GoStatus> statuses);
 
-    List<GoOrder> findAllByStatusOrderByIdAsc(GoStatus status);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
+    List<GoOrder> findTop50ByStatusOrderByIdAsc(GoStatus status);
+
+    long countByDriverAndStatus(Driver driver, GoStatus status);
 
     boolean existsByDriverAndStatusIn(Driver driver, Collection<GoStatus> statuses);
 
