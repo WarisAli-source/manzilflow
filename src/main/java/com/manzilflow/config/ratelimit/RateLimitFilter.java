@@ -67,7 +67,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private int limitFor(String uri) {
         if (uri.startsWith("/api/v1/auth/") || uri.startsWith("/api/v1/customer/auth/")
-                || uri.startsWith("/api/v1/platform/auth/")) {
+                || uri.startsWith("/api/v1/platform/auth/") || uri.startsWith("/api/v1/go/driver-apply/")) {
             return authPerMinute;
         }
         if (uri.startsWith("/api/v1/tracking/")) {

@@ -44,4 +44,13 @@ public class Driver extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "company_id", nullable = false)
     private Company company;
+
+    @Column(nullable = false)
+    private boolean independent = false;
+
+    @Column(name = "go_vehicle_type", length = 20)
+    private String goVehicleType;
+
+    @Column(name = "vehicle_number", length = 20)
+    private String vehicleNumber;
 }

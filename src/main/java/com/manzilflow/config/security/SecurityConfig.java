@@ -53,6 +53,7 @@ public class SecurityConfig {
                                 "/api/v1/customer/auth/forgot-password",
                                 "/api/v1/customer/auth/reset-password",
                                 "/api/v1/local/otp-inbox",
+                                "/api/v1/go/driver-apply/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         // Only the status lookup is public; location routes need a token.
@@ -93,7 +94,7 @@ public class SecurityConfig {
                 .toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
-                "Authorization", "Content-Type", "Accept", "X-Local-OTP-Key"));
+                "Authorization", "Content-Type", "Accept", "X-Local-OTP-Key", "X-Application-Token"));
         configuration.setExposedHeaders(List.of("Content-Disposition"));
         configuration.setAllowCredentials(false);
 
