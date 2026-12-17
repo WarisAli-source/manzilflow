@@ -450,6 +450,34 @@ public class GoService {
         return OrderResponse.from(order, false);
     }
 
+    @Transactional
+    public DriverProfile updateVehicle(Authentication authentication, VehicleRequest request) {
+        Driver driver = currentDriver(authentication);
+        String type = request.vehicleType().trim().toUpperCase(Locale.ROOT);
+        if (fares.findById(type).isEmpty()) throw new IllegalArgumentException("Unknown vehicle type");
+        if (hasActiveJob(driver)) throw new DataConflictException("Finish your current delivery first");
+        driver.setGoVehicleType(type);
+        String number = request.vehicleNumber() == null ? "" : request.vehicleNumber().trim().toUpperCase(Locale.ROOT);
+        driver.setVehicleNumber(number.isEmpty() ? null : number);
+        return profileOf(driver);
+    }
+
+    /** A driver gives back a job they have not picked up yet; it returns to the open board. */
+    @Transactional
+    public void release(Authentication authentication, Long id) {
+        GoOrder order = driverOrder(authentication, id);
+        if (order.getStatus() != GoStatus.ASSIGNED) {
+            throw new IllegalArgumentException("Only jobs that are not picked up can be released");
+        }
+        order.setDriver(null);
+        order.setStatus(GoStatus.REQUESTED);
+        order.setAssignedAt(null);
+        order.setCodeAttempts(0);
+        order.setDriverLat(null);
+        order.setDriverLng(null);
+        order.setDriverLocationAt(null);
+    }
+
     private boolean hasActiveJob(Driver driver) {
         return orders.existsByDriverAndStatusIn(driver, ACTIVE);
     }

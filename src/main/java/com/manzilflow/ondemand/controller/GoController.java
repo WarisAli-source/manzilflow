@@ -82,6 +82,19 @@ public class GoController {
         return service.setOnline(authentication, request);
     }
 
+    @PutMapping("/go/driver/vehicle")
+    @PreAuthorize("hasRole('DRIVER')")
+    public DriverProfile vehicle(Authentication authentication, @Valid @RequestBody VehicleRequest request) {
+        return service.updateVehicle(authentication, request);
+    }
+
+    @PostMapping("/go/driver/jobs/{id}/release")
+    @PreAuthorize("hasRole('DRIVER')")
+    public ResponseEntity<Void> release(Authentication authentication, @PathVariable Long id) {
+        service.release(authentication, id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/go/driver/available")
     @PreAuthorize("hasRole('DRIVER')")
     public List<AvailableJob> available(Authentication authentication) {

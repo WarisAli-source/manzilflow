@@ -139,4 +139,8 @@ public final class GoDtos {
     public record DriverProfile(
             Long id, String name, String phone, String email, String vehicleType, String vehicleNumber,
             boolean independent, boolean online, Double rating, int ratingCount, int trips) {}
+
+    public record VehicleRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 20) String vehicleType,
+            @jakarta.validation.constraints.Size(max = 20) String vehicleNumber) {}
 }
