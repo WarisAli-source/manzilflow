@@ -22,6 +22,16 @@ public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
 
     List<GoOrder> findAllByStatusOrderByIdAsc(GoStatus status);
 
+    boolean existsByDriverAndStatusIn(Driver driver, Collection<GoStatus> statuses);
+
+    boolean existsByDriverAndStatusInAndIdNot(Driver driver, Collection<GoStatus> statuses,
+                                               Long id);
+
+    /** Ids of drivers holding a job in one of the given statuses (the busy set). */
+    @Query("select distinct o.driver.id from GoOrder o "
+            + "where o.driver is not null and o.status in :statuses")
+    List<Long> findDriverIdsByStatusIn(@Param("statuses") Collection<GoStatus> statuses);
+
     @Query("select avg(o.rating), count(o.rating) from GoOrder o where o.driver = :driver and o.rating is not null")
     List<Object[]> ratingStats(@Param("driver") Driver driver);
 

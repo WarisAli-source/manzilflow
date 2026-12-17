@@ -65,11 +65,20 @@ public final class GoDtos {
         }
     }
 
-    public record DriverOption(Long id, String name, String phoneNumber, String company) {
-        public static DriverOption from(Driver driver) {
+    /**
+     * Driver choices for the platform assign dialog. {@code online} is the
+     * driver's Go board toggle (offline drivers can still be assigned by
+     * the super admin), {@code busy} means they already hold an active Go
+     * job, and {@code vehicleType} is their Go vehicle type ({@code null}
+     * for company drivers who have not set one).
+     */
+    public record DriverOption(Long id, String name, String phoneNumber, String company,
+                               boolean online, boolean busy, String vehicleType) {
+        public static DriverOption from(Driver driver, boolean busy) {
             return new DriverOption(driver.getId(),
                     driver.getFirstName() + " " + driver.getLastName(), driver.getPhoneNumber(),
-                    driver.getCompany().getName());
+                    driver.getCompany().getName(), driver.isGoOnline(), busy,
+                    driver.getGoVehicleType());
         }
     }
 
@@ -80,7 +89,7 @@ public final class GoDtos {
             String itemDescription, String receiverName, String receiverPhone,
             BigDecimal distanceKm, BigDecimal fare, String paymentMode,
             String deliveryCode, String customerPhone,
-            String driverName, String driverPhone,
+            Long driverId, String driverName, String driverPhone,
             BigDecimal driverLat, BigDecimal driverLng, Instant driverLocationAt,
             Instant createdAt, Instant assignedAt, Instant pickedUpAt, Instant deliveredAt,
             String cancelReason, Integer rating,
@@ -89,7 +98,7 @@ public final class GoDtos {
         public OrderResponse withDriverRating(Double average, int count) {
             return new OrderResponse(id, status, vehicleType, pickupAddress, pickupLat, pickupLng, dropAddress, dropLat, dropLng,
                     itemDescription, receiverName, receiverPhone, distanceKm, fare, paymentMode, deliveryCode, customerPhone,
-                    driverName, driverPhone, driverLat, driverLng, driverLocationAt, createdAt, assignedAt, pickedUpAt, deliveredAt,
+                    driverId, driverName, driverPhone, driverLat, driverLng, driverLocationAt, createdAt, assignedAt, pickedUpAt, deliveredAt,
                     cancelReason, rating, vehicleNumber, average, count, customerRating);
         }
 
@@ -102,6 +111,7 @@ public final class GoDtos {
                     o.getItemDescription(), o.getReceiverName(), o.getReceiverPhone(),
                     o.getDistanceKm(), o.getFare(), o.getPaymentMode(),
                     includeCode ? o.getDeliveryCode() : null, o.getCustomer().getPhoneNumber(),
+                    d == null ? null : d.getId(),
                     d == null ? null : d.getFirstName() + " " + d.getLastName(),
                     d == null ? null : d.getPhoneNumber(),
                     o.getDriverLat(), o.getDriverLng(), o.getDriverLocationAt(),
