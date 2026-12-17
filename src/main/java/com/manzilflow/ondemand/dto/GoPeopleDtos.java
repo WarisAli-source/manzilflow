@@ -14,5 +14,11 @@ public final class GoPeopleDtos {
                            BigDecimal fare, String driverName, Integer rating, Instant createdAt, Instant deliveredAt) {}
 
     public record DriverActivity(int trips, int delivered, int cancelled, BigDecimal earnings,
-                                 Double averageRating, int ratings, Instant lastTripAt, java.util.List<OrderRow> recent) {}
+                                 Double averageRating, int ratings, Instant lastTripAt, java.util.List<OrderRow> recent,
+                                 BigDecimal commission, BigDecimal settled, BigDecimal due,
+                                 java.util.List<com.manzilflow.ondemand.dto.GoDtos.SettlementRow> settlements) {}
+
+    public record SettlementRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.DecimalMin("0.01") BigDecimal amount,
+                                    @jakarta.validation.constraints.Size(max = 100) String reference,
+                                    @jakarta.validation.constraints.Size(max = 300) String note) {}
 }

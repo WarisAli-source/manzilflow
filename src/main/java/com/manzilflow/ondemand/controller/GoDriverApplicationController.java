@@ -60,6 +60,14 @@ public class GoDriverApplicationController {
         return service.submit(token);
     }
 
+    @GetMapping("/go/orders/{id}/driver-photo")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<Resource> driverPhoto(Authentication authentication, @PathVariable Long id) {
+        GoDriverDocument doc = service.driverPhoto(authentication, id);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(doc.getContentType()))
+                .header("X-Content-Type-Options", "nosniff").body(service.documentFile(doc));
+    }
+
     // super admin
 
     @GetMapping("/platform/go/driver-applications")

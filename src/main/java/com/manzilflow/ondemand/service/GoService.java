@@ -35,16 +35,19 @@ public class GoService {
     private final DriverRepository drivers;
     private final UserRepository users;
     private final GoNotifier notifier;
+    private final com.manzilflow.ondemand.repository.GoDriverSettlementRepository settlements;
 
     public GoService(GoOrderRepository orders, GoFareRuleRepository fares,
                      CustomerRepository customers, DriverRepository drivers,
-                     UserRepository users, GoNotifier notifier) {
+                     UserRepository users, GoNotifier notifier,
+                     com.manzilflow.ondemand.repository.GoDriverSettlementRepository settlements) {
         this.orders = orders;
         this.fares = fares;
         this.customers = customers;
         this.drivers = drivers;
         this.users = users;
         this.notifier = notifier;
+        this.settlements = settlements;
     }
 
     // ---- customer ----
@@ -186,6 +189,7 @@ public class GoService {
         rule.setBaseFare(request.baseFare());
         rule.setPerKm(request.perKm());
         rule.setMinFare(request.minFare());
+        if (request.commissionPct() != null) rule.setCommissionPct(request.commissionPct());
         return FareResponse.from(rule);
     }
 
@@ -238,6 +242,8 @@ public class GoService {
         }
         order.setStatus(GoStatus.DELIVERED);
         order.setDeliveredAt(Instant.now());
+        fares.findById(order.getVehicleType()).ifPresent(rule -> order.setCommission(
+                order.getFare().multiply(rule.getCommissionPct()).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP)));
         notifier.delivered(order);
         return OrderResponse.from(order, false);
     }
@@ -258,7 +264,7 @@ public class GoService {
         java.time.ZoneId zone = java.time.ZoneId.of("Asia/Kolkata");
         java.time.LocalDate today = java.time.LocalDate.now(zone);
         java.time.LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
-        BigDecimal day = BigDecimal.ZERO, week = BigDecimal.ZERO, month = BigDecimal.ZERO, total = BigDecimal.ZERO;
+        BigDecimal day = BigDecimal.ZERO, week = BigDecimal.ZERO, month = BigDecimal.ZERO, total = BigDecimal.ZERO, commission = BigDecimal.ZERO;
         int trips = 0, ratings = 0, sum = 0;
         List<GoOrder> delivered = new java.util.ArrayList<>();
         for (GoOrder o : orders.findAllByDriverOrderByIdDesc(driver)) {
@@ -267,14 +273,19 @@ public class GoService {
             delivered.add(o);
             BigDecimal fare = o.getFare();
             total = total.add(fare);
+            if (o.getCommission() != null) commission = commission.add(o.getCommission());
             java.time.LocalDate when = (o.getDeliveredAt() == null ? o.getCreatedAt() : o.getDeliveredAt()).atZone(zone).toLocalDate();
             if (when.equals(today)) day = day.add(fare);
             if (!when.isBefore(weekStart)) week = week.add(fare);
             if (when.getYear() == today.getYear() && when.getMonth() == today.getMonth()) month = month.add(fare);
             if (o.getRating() != null) { ratings++; sum += o.getRating(); }
         }
+        List<SettlementRow> settlementRows = settlements.findByDriverIdOrderByIdDesc(driver.getId()).stream()
+                .map(x -> new SettlementRow(x.getId(), x.getAmount(), x.getReference(), x.getNote(), x.getCreatedAt())).toList();
+        BigDecimal settled = settlementRows.stream().map(SettlementRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new DriverEarnings(day, week, month, total, trips, ratings == 0 ? null : (double) sum / ratings, ratings,
-                delivered.stream().limit(20).map(o -> OrderResponse.from(o, false)).toList());
+                delivered.stream().limit(20).map(o -> OrderResponse.from(o, false)).toList(),
+                commission, total.subtract(commission), settled, commission.subtract(settled), settlementRows);
     }
 
     // ---- helpers ----

@@ -18,4 +18,5 @@ public class GoFareRule {
     @Column(name = "base_fare", nullable = false) private BigDecimal baseFare;
     @Column(name = "per_km", nullable = false) private BigDecimal perKm;
     @Column(name = "min_fare", nullable = false) private BigDecimal minFare;
+    @Column(name = "commission_pct", nullable = false) private BigDecimal commissionPct = new BigDecimal("10");
 }

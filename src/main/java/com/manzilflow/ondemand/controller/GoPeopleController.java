@@ -42,4 +42,9 @@ public class GoPeopleController {
     public DriverActivity activity(@PathVariable Long id) {
         return service.driverActivity(id);
     }
+
+    @PostMapping("/driver-applications/{id}/settlements")
+    public DriverActivity settle(@PathVariable Long id, @jakarta.validation.Valid @RequestBody SettlementRequest request) {
+        return service.recordSettlement(id, request);
+    }
 }

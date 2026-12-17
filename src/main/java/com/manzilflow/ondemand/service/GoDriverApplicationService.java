@@ -58,6 +58,8 @@ public class GoDriverApplicationService {
     private final DocumentStorage storage;
     private final DocumentFileValidator validator;
     private final ApplicationEventPublisher publisher;
+    private final com.manzilflow.ondemand.repository.GoOrderRepository goOrders;
+    private final com.manzilflow.customer.repository.CustomerRepository customerRepo;
     private final String adminEmail;
     private final String driverAppUrl;
 
@@ -65,6 +67,8 @@ public class GoDriverApplicationService {
                                       CompanyRepository companies, DriverRepository drivers, UserRepository users,
                                       PasswordEncoder passwordEncoder, DocumentStorage storage, DocumentFileValidator validator,
                                       ApplicationEventPublisher publisher,
+                                      com.manzilflow.ondemand.repository.GoOrderRepository goOrders,
+                                      com.manzilflow.customer.repository.CustomerRepository customerRepo,
                                       @Value("${app.platform.admin-email:}") String adminEmail,
                                       @Value("${app.go-frontend-url:}") String goUrl,
                                       @Value("${app.frontend-url:}") String frontendUrl) {
@@ -77,6 +81,8 @@ public class GoDriverApplicationService {
         this.storage = storage;
         this.validator = validator;
         this.publisher = publisher;
+        this.goOrders = goOrders;
+        this.customerRepo = customerRepo;
         this.adminEmail = adminEmail == null ? "" : adminEmail.trim();
         String base = goUrl == null || goUrl.isBlank() ? frontendUrl : goUrl;
         this.driverAppUrl = (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + "/driver";
@@ -278,6 +284,18 @@ public class GoDriverApplicationService {
         app.setReviewedBy(admin.getName());
         app.setReviewedAt(Instant.now());
         return detail(app);
+    }
+
+    /** The driver's selfie, visible only to the customer who owns an order that has this driver. */
+    @Transactional(readOnly = true)
+    public GoDriverDocument driverPhoto(Authentication customer, Long orderId) {
+        var owner = customerRepo.findByPhoneNumber(customer.getName()).orElseThrow(() -> new ResourceNotFoundException("Photo not found"));
+        var order = goOrders.findById(orderId).filter(o -> o.getCustomer().getId().equals(owner.getId()) && o.getDriver() != null)
+                .orElseThrow(() -> new ResourceNotFoundException("Photo not found"));
+        return applications.findAll().stream().filter(a -> order.getDriver().getId().equals(a.getDriverId())).findFirst()
+                .flatMap(a -> documents.findByApplicationIdAndDocType(a.getId(), "SELFIE"))
+                .filter(d -> d.getContentType() != null && d.getContentType().startsWith("image/"))
+                .orElseThrow(() -> new ResourceNotFoundException("Photo not found"));
     }
 
     // ---------- helpers ----------

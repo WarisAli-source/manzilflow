@@ -54,13 +54,14 @@ public final class GoDtos {
     public record FareRequest(
             @NotNull @DecimalMin("0") BigDecimal baseFare,
             @NotNull @DecimalMin("0") BigDecimal perKm,
-            @NotNull @DecimalMin("0") BigDecimal minFare) {}
+            @NotNull @DecimalMin("0") BigDecimal minFare,
+            @DecimalMin("0") @jakarta.validation.constraints.DecimalMax("50") BigDecimal commissionPct) {}
 
     public record FareResponse(String vehicleType, BigDecimal baseFare, BigDecimal perKm,
-                               BigDecimal minFare) {
+                               BigDecimal minFare, BigDecimal commissionPct) {
         public static FareResponse from(GoFareRule rule) {
             return new FareResponse(rule.getVehicleType(), rule.getBaseFare(), rule.getPerKm(),
-                    rule.getMinFare());
+                    rule.getMinFare(), rule.getCommissionPct());
         }
     }
 
@@ -110,6 +111,10 @@ public final class GoDtos {
         }
     }
 
+    public record SettlementRow(Long id, BigDecimal amount, String reference, String note, Instant createdAt) {}
+
     public record DriverEarnings(BigDecimal today, BigDecimal week, BigDecimal month, BigDecimal total,
-                                 int trips, Double averageRating, int ratings, java.util.List<OrderResponse> recent) {}
+                                 int trips, Double averageRating, int ratings, java.util.List<OrderResponse> recent,
+                                 BigDecimal commission, BigDecimal net, BigDecimal settled, BigDecimal due,
+                                 java.util.List<SettlementRow> settlements) {}
 }

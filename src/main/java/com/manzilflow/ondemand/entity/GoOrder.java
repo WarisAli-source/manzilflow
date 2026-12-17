@@ -45,4 +45,5 @@ public class GoOrder extends BaseEntity {
     @Column(name = "cancel_reason", length = 200) private String cancelReason;
     private Integer rating;
     @Column(name = "customer_rating") private Integer customerRating;
+    @Column(name = "commission") private BigDecimal commission;
 }
