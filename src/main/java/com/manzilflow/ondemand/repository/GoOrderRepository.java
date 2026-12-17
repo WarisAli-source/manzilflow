@@ -17,6 +17,7 @@ import org.springframework.data.repository.query.Param;
 public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
     List<GoOrder> findAllByCustomerOrderByIdDesc(Customer customer);
     List<GoOrder> findAllByOrderByIdDesc();
+    List<GoOrder> findAllByDriverOrderByIdDesc(Driver driver);
     List<GoOrder> findAllByDriverAndStatusInOrderByIdDesc(Driver driver, Collection<GoStatus> statuses);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
