@@ -71,4 +71,16 @@ public class Driver extends BaseEntity {
 
     @Column(name = "vehicle_number", length = 20)
     private String vehicleNumber;
+
+    @Column(name = "go_online", nullable = false)
+    private boolean goOnline = false;
+
+    @Column(name = "go_lat", precision = 9, scale = 6)
+    private java.math.BigDecimal goLat;
+
+    @Column(name = "go_lng", precision = 9, scale = 6)
+    private java.math.BigDecimal goLng;
+
+    @Column(name = "go_location_at")
+    private java.time.Instant goLocationAt;
 }

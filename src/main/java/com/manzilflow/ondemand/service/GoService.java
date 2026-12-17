@@ -241,6 +241,10 @@ public class GoService {
         order.setDriverLat(request.latitude());
         order.setDriverLng(request.longitude());
         order.setDriverLocationAt(Instant.now());
+        Driver me = currentDriver(authentication);
+        me.setGoLat(request.latitude());
+        me.setGoLng(request.longitude());
+        me.setGoLocationAt(Instant.now());
     }
 
     @Transactional(noRollbackFor = IllegalArgumentException.class)
@@ -306,6 +310,105 @@ public class GoService {
         return new DriverEarnings(day, week, month, total, trips, ratings == 0 ? null : (double) sum / ratings, ratings,
                 delivered.stream().limit(20).map(o -> OrderResponse.from(o, false)).toList(),
                 commission, total.subtract(commission), settled, commission.subtract(settled), settlementRows);
+    }
+
+    // ---- driver job board ----
+
+    private static final BigDecimal NEARBY_KM = BigDecimal.valueOf(15);
+
+    @Transactional
+    public DriverProfile setOnline(Authentication authentication, OnlineRequest request) {
+        Driver driver = currentDriver(authentication);
+        if (request.online() && !driver.isActive()) {
+            throw new IllegalArgumentException("Your account is not active");
+        }
+        driver.setGoOnline(request.online());
+        if (request.latitude() != null && request.longitude() != null) {
+            driver.setGoLat(request.latitude());
+            driver.setGoLng(request.longitude());
+            driver.setGoLocationAt(Instant.now());
+        }
+        return profileOf(driver);
+    }
+
+    @Transactional(readOnly = true)
+    public DriverProfile driverProfile(Authentication authentication) {
+        return profileOf(currentDriver(authentication));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AvailableJob> availableJobs(Authentication authentication) {
+        Driver driver = currentDriver(authentication);
+        if (!driver.isGoOnline() || !driver.isActive() || hasActiveJob(driver)) return List.of();
+        List<AvailableJob> result = new java.util.ArrayList<>();
+        for (GoOrder o : orders.findAllByStatusOrderByIdAsc(GoStatus.REQUESTED)) {
+            if (!vehicleMatches(driver, o)) continue;
+            BigDecimal away = null;
+            if (driver.getGoLat() != null && driver.getGoLng() != null) {
+                away = distance(driver.getGoLat(), driver.getGoLng(), o.getPickupLat(), o.getPickupLng());
+                if (away.compareTo(NEARBY_KM) > 0) continue;
+            }
+            result.add(new AvailableJob(o.getId(), o.getVehicleType(), o.getPickupAddress(), o.getPickupLat(),
+                    o.getPickupLng(), o.getDropAddress(), o.getDropLat(), o.getDropLng(), o.getItemDescription(),
+                    o.getDistanceKm(), o.getFare(), earnFor(o), away, o.getPaymentMode(), o.getCreatedAt()));
+        }
+        result.sort(java.util.Comparator.comparing(
+                (AvailableJob j) -> j.pickupDistanceKm() == null ? BigDecimal.valueOf(9999) : j.pickupDistanceKm()));
+        return result;
+    }
+
+    @Transactional
+    public OrderResponse accept(Authentication authentication, Long id) {
+        Driver driver = currentDriver(authentication);
+        GoOrder order = orders.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        if (order.getStatus() != GoStatus.REQUESTED) {
+            throw new DataConflictException("This order was just taken by another driver");
+        }
+        if (!driver.isActive()) throw new IllegalArgumentException("Your account is not active");
+        if (!vehicleMatches(driver, order)) {
+            throw new IllegalArgumentException("This order needs a different vehicle");
+        }
+        if (hasActiveJob(driver)) {
+            throw new DataConflictException("Finish your current delivery first");
+        }
+        order.setDriver(driver);
+        order.setStatus(GoStatus.ASSIGNED);
+        order.setAssignedAt(Instant.now());
+        order.setPickedUpAt(null);
+        order.setCodeAttempts(0);
+        order.setDriverLat(driver.getGoLat());
+        order.setDriverLng(driver.getGoLng());
+        order.setDriverLocationAt(driver.getGoLat() == null ? null : Instant.now());
+        notifier.assigned(order, driver);
+        return OrderResponse.from(order, false);
+    }
+
+    private boolean hasActiveJob(Driver driver) {
+        return !orders.findAllByDriverAndStatusInOrderByIdDesc(driver,
+                EnumSet.of(GoStatus.ASSIGNED, GoStatus.PICKED_UP)).isEmpty();
+    }
+
+    private boolean vehicleMatches(Driver driver, GoOrder order) {
+        String type = driver.getGoVehicleType();
+        return type == null || type.isBlank() || type.equalsIgnoreCase(order.getVehicleType());
+    }
+
+    private BigDecimal earnFor(GoOrder o) {
+        BigDecimal pct = fares.findById(o.getVehicleType()).map(GoFareRule::getCommissionPct).orElse(BigDecimal.ZERO);
+        BigDecimal cut = o.getFare().multiply(pct).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        return o.getFare().subtract(cut);
+    }
+
+    private DriverProfile profileOf(Driver d) {
+        Object[] stats = orders.ratingStats(d).get(0);
+        Double avg = stats[0] == null ? null : ((Number) stats[0]).doubleValue();
+        int trips = (int) orders.findAllByDriverOrderByIdDesc(d).stream()
+                .filter(o -> o.getStatus() == GoStatus.DELIVERED).count();
+        String email = users.findByDriver(d).map(u -> u.getEmail()).orElse(null);
+        return new DriverProfile(d.getId(), d.getFirstName() + " " + d.getLastName(), d.getPhoneNumber(), email,
+                d.getGoVehicleType(), d.getVehicleNumber(), d.isIndependent(), d.isGoOnline(), avg,
+                ((Number) stats[1]).intValue(), trips);
     }
 
     // ---- helpers ----

@@ -70,6 +70,30 @@ public class GoController {
         return service.driverJobs(authentication);
     }
 
+    @GetMapping("/go/driver/me")
+    @PreAuthorize("hasRole('DRIVER')")
+    public DriverProfile driverMe(Authentication authentication) {
+        return service.driverProfile(authentication);
+    }
+
+    @PostMapping("/go/driver/online")
+    @PreAuthorize("hasRole('DRIVER')")
+    public DriverProfile online(Authentication authentication, @RequestBody OnlineRequest request) {
+        return service.setOnline(authentication, request);
+    }
+
+    @GetMapping("/go/driver/available")
+    @PreAuthorize("hasRole('DRIVER')")
+    public List<AvailableJob> available(Authentication authentication) {
+        return service.availableJobs(authentication);
+    }
+
+    @PostMapping("/go/driver/jobs/{id}/accept")
+    @PreAuthorize("hasRole('DRIVER')")
+    public OrderResponse accept(Authentication authentication, @PathVariable Long id) {
+        return service.accept(authentication, id);
+    }
+
     @PostMapping("/go/driver/jobs/{id}/pickup")
     @PreAuthorize("hasRole('DRIVER')")
     public OrderResponse pickup(Authentication authentication, @PathVariable Long id) {
