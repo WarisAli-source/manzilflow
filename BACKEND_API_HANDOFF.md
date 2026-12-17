@@ -38,7 +38,7 @@ Public endpoints:
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/verify-login`
 - `GET /api/v1/health`
-- `GET /api/v1/tracking/{shipmentNumber}`
+- `GET /api/v1/tracking/{shipmentNumber}?token={publicTrackingToken}`
 
 Registration creates a company and its first `COMPANY_ADMIN`. Registration
 returns an `accessToken`; login requires a password followed by an email OTP.
@@ -184,7 +184,7 @@ than zero. Create/update use the same fields except `id` and `active`.
 - Assign/reassign: `POST /api/v1/shipments/{id}/assignment`
   (`COMPANY_ADMIN`, `DISPATCHER`)
 - Update status: `PATCH /api/v1/shipments/{id}/status`
-- Public tracking: `GET /api/v1/tracking/{shipmentNumber}` (no login)
+- Public tracking: `GET /api/v1/tracking/{shipmentNumber}?token={publicTrackingToken}` (no login)
 - Driver location update: `POST /api/v1/tracking/locations` (`DRIVER`)
 - Location history: `GET /api/v1/tracking/{shipmentNumber}/locations`
   (`COMPANY_ADMIN`, `DISPATCHER` of the owning company, or the assigned `DRIVER`)
@@ -271,10 +271,14 @@ Statuses: `CREATED`, `ASSIGNED`, `ACCEPTED`, `PICKED_UP`, `IN_TRANSIT`,
 Admins/dispatchers can cancel non-terminal shipments. Drivers can update only
 their assigned shipment and cannot cancel it.
 
-Public tracking returns `shipmentNumber`, `currentStatus`, `pickupLocation`,
-`deliveryLocation`, and a status timeline. On this public route `latestLocation`
-is always `null` and `locationHistory` is always empty. It does not expose
-customer contact details, internal remarks, or driver positions. The
+Public tracking requires the shipment's unguessable `publicTrackingToken`
+(returned on authenticated shipment and customer-shipment responses) as the
+`token` query parameter; the sequential shipment number alone returns 404.
+It returns `shipmentNumber`, `currentStatus`, and a status timeline, with
+`pickupLocation`/`deliveryLocation` always `null`. On this public route
+`latestLocation` is always `null` and `locationHistory` is always empty. It
+does not expose customer contact details, internal remarks, or driver
+positions. The
 authenticated location routes return up to 100 points, newest first.
 
 Driver location updates require a linked active driver with an active shipment
@@ -295,8 +299,8 @@ The dispatcher map endpoint is `GET /api/v1/dispatch/map`
 pickup/delivery addresses, assignment details, delayed flag, and each shipment's
 latest known driver coordinates and ETA (`null` until the driver reports a
 location). The customer-owned tracking endpoint returns the same timeline and
-location data while enforcing shipment ownership; public tracking by shipment
-number remains available for status only.
+location data while enforcing shipment ownership; public tracking requires
+the shipment number plus its `publicTrackingToken` and returns status only.
 
 The map endpoint is polled rather than WebSocket-based. The frontend can poll it
 every 10-30 seconds, plot latest coordinates, and use `recordedAt` to indicate

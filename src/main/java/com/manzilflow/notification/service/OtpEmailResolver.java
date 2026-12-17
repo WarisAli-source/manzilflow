@@ -39,10 +39,7 @@ public class OtpEmailResolver {
             return Optional.empty();
         }
         if ("driver-login".equals(eventType)) {
-            var drivers = driverRepository
-                    .findAllByPhoneSuffix(digits.substring(digits.length() - 4)).stream()
-                    .filter(d -> PhoneNumbers.digits(d.getPhoneNumber()).equals(digits))
-                    .toList();
+            var drivers = driverRepository.findAllByNormalisedPhoneNumber(digits);
             if (drivers.size() == 1) {
                 return userRepository.findByDriver(drivers.getFirst())
                         .map(u -> u.getEmail()).filter(e -> e != null && !e.isBlank());

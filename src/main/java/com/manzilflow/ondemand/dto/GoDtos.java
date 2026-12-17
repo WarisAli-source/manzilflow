@@ -54,13 +54,14 @@ public final class GoDtos {
     public record FareRequest(
             @NotNull @DecimalMin("0") BigDecimal baseFare,
             @NotNull @DecimalMin("0") BigDecimal perKm,
-            @NotNull @DecimalMin("0") BigDecimal minFare) {}
+            @NotNull @DecimalMin("0") BigDecimal minFare,
+            @DecimalMin("0") @jakarta.validation.constraints.DecimalMax("50") BigDecimal commissionPct) {}
 
     public record FareResponse(String vehicleType, BigDecimal baseFare, BigDecimal perKm,
-                               BigDecimal minFare) {
+                               BigDecimal minFare, BigDecimal commissionPct) {
         public static FareResponse from(GoFareRule rule) {
             return new FareResponse(rule.getVehicleType(), rule.getBaseFare(), rule.getPerKm(),
-                    rule.getMinFare());
+                    rule.getMinFare(), rule.getCommissionPct());
         }
     }
 
@@ -82,7 +83,15 @@ public final class GoDtos {
             String driverName, String driverPhone,
             BigDecimal driverLat, BigDecimal driverLng, Instant driverLocationAt,
             Instant createdAt, Instant assignedAt, Instant pickedUpAt, Instant deliveredAt,
-            String cancelReason, Integer rating) {
+            String cancelReason, Integer rating,
+            String vehicleNumber, Double driverRating, Integer driverRatingCount, Integer customerRating) {
+
+        public OrderResponse withDriverRating(Double average, int count) {
+            return new OrderResponse(id, status, vehicleType, pickupAddress, pickupLat, pickupLng, dropAddress, dropLat, dropLng,
+                    itemDescription, receiverName, receiverPhone, distanceKm, fare, paymentMode, deliveryCode, customerPhone,
+                    driverName, driverPhone, driverLat, driverLng, driverLocationAt, createdAt, assignedAt, pickedUpAt, deliveredAt,
+                    cancelReason, rating, vehicleNumber, average, count, customerRating);
+        }
 
         /** The delivery code is shown only to the customer who owns the order. */
         public static OrderResponse from(GoOrder o, boolean includeCode) {
@@ -97,7 +106,15 @@ public final class GoDtos {
                     d == null ? null : d.getPhoneNumber(),
                     o.getDriverLat(), o.getDriverLng(), o.getDriverLocationAt(),
                     o.getCreatedAt(), o.getAssignedAt(), o.getPickedUpAt(), o.getDeliveredAt(),
-                    o.getCancelReason(), o.getRating());
+                    o.getCancelReason(), o.getRating(),
+                    d == null ? null : d.getVehicleNumber(), null, null, o.getCustomerRating());
         }
     }
+
+    public record SettlementRow(Long id, BigDecimal amount, String reference, String note, Instant createdAt) {}
+
+    public record DriverEarnings(BigDecimal today, BigDecimal week, BigDecimal month, BigDecimal total,
+                                 int trips, Double averageRating, int ratings, java.util.List<OrderResponse> recent,
+                                 BigDecimal commission, BigDecimal net, BigDecimal settled, BigDecimal due,
+                                 java.util.List<SettlementRow> settlements) {}
 }

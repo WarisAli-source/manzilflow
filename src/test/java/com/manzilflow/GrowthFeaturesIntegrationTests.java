@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.LocalApiTests;
 import java.time.LocalDate;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,16 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@ActiveProfiles("local")
-@SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:growth;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.jpa.hibernate.ddl-auto=create-drop",
-        "spring.flyway.enabled=false"})
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class GrowthFeaturesIntegrationTests {
+class GrowthFeaturesIntegrationTests extends LocalApiTests {
 
     private final ObjectMapper json = new ObjectMapper();
 

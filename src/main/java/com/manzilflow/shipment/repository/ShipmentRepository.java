@@ -52,6 +52,8 @@ public interface ShipmentRepository extends JpaRepository<Shipment, Long>,
     Optional<Shipment> findByIdAndCompanyForUpdate(@Param("id") Long id,
                                                    @Param("company") Company company);
     Optional<Shipment> findByShipmentNumber(String shipmentNumber);
+    Optional<Shipment> findByShipmentNumberAndPublicTrackingToken(
+            String shipmentNumber, String publicTrackingToken);
     long countByCompany(Company company);
 
     long countByCompanyAndAssignedDriverAndStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(

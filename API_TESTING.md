@@ -394,12 +394,14 @@ the shipment timeline.
 
 ### Publicly track a shipment
 
-**GET** `/api/v1/tracking/{shipmentNumber}`
+**GET** `/api/v1/tracking/{shipmentNumber}?token={publicTrackingToken}`
 
 Replace `{shipmentNumber}` with the generated shipment number, for example
-`SHP-20260001`. No authentication or request body is required. The public
-response includes status, pickup/delivery locations, and timeline, but not
-customer contact or company information.
+`SHP-20260001`, and `token` with the `publicTrackingToken` from the shipment
+response. No authentication or request body is required; without the token
+(or with a wrong one) the response is 404, because shipment numbers are
+sequential. The public response includes status and timeline only — never
+pickup/delivery addresses, customer contact, or driver positions.
 
 ## Invoices
 
@@ -533,8 +535,8 @@ Requires a driver Bearer token and an active shipment assigned to that driver.
 }
 ```
 
-Public `GET /api/v1/tracking/{shipmentNumber}` returns status and timeline only,
-never driver positions. Up to 100 newest-first points are available at
+Public `GET /api/v1/tracking/{shipmentNumber}?token={publicTrackingToken}`
+returns status and timeline only, never driver positions. Up to 100 newest-first points are available at
 `GET /api/v1/tracking/{shipmentNumber}/locations` with a company admin,
 dispatcher, or assigned driver token.
 

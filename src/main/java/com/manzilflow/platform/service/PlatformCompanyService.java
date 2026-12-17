@@ -156,7 +156,9 @@ public class PlatformCompanyService {
         company.setPhone(request.phone().trim());
         company.setGstNumber(request.gstNumber());
         company.setAddress(request.address().trim());
-        return CompanySummary.from(companyRepository.saveAndFlush(company));
+        Company saved = companyRepository.saveAndFlush(company);
+        insights.audit("COMPANY_UPDATED", companyId, saved.getName());
+        return CompanySummary.from(saved);
     }
 
     @Transactional

@@ -5,7 +5,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+
+import jakarta.validation.Validator;
 
 import com.manzilflow.company.entity.Company;
 import com.manzilflow.driver.dto.request.DriverRequest;
@@ -42,11 +45,12 @@ public class ExportImportController {
     private final InvoiceRepository invoices;
     private final DriverService driverService;
     private final VehicleService vehicleService;
+    private final Validator validator;
 
     public ExportImportController(UserRepository users, ShipmentRepository shipments,
                                   DriverRepository drivers, VehicleRepository vehicles,
                                   InvoiceRepository invoices, DriverService driverService,
-                                  VehicleService vehicleService) {
+                                  VehicleService vehicleService, Validator validator) {
         this.users = users;
         this.shipments = shipments;
         this.drivers = drivers;
@@ -54,6 +58,7 @@ public class ExportImportController {
         this.invoices = invoices;
         this.driverService = driverService;
         this.vehicleService = vehicleService;
+        this.validator = validator;
     }
 
     @GetMapping("/export/{kind}")
@@ -110,9 +115,9 @@ public class ExportImportController {
     @PreAuthorize("hasRole('COMPANY_ADMIN')")
     public ImportResult importDrivers(Authentication auth, @RequestParam("file") MultipartFile file)
             throws IOException {
-        return load(file, 6, cells -> driverService.create(auth, new DriverRequest(
+        return load(file, 6, cells -> driverService.create(auth, validated(new DriverRequest(
                 cells.get(0), cells.get(1), cells.get(2), cells.get(3), cells.get(4),
-                LocalDate.parse(cells.get(5)))));
+                LocalDate.parse(cells.get(5))))));
     }
 
     /** Columns: number, type, capacity, registration, insurance expiry (yyyy-mm-dd). */
@@ -121,9 +126,23 @@ public class ExportImportController {
     public ImportResult importVehicles(Authentication auth,
                                        @RequestParam("file") MultipartFile file)
             throws IOException {
-        return load(file, 5, cells -> vehicleService.create(auth, new VehicleRequest(
+        return load(file, 5, cells -> vehicleService.create(auth, validated(new VehicleRequest(
                 cells.get(0), cells.get(1), new BigDecimal(cells.get(2)), cells.get(3),
-                LocalDate.parse(cells.get(4)))));
+                LocalDate.parse(cells.get(4))))));
+    }
+
+    /** Same bean validation the @Valid create endpoints apply; load() turns
+     *  a failure into a per-row import error. */
+    private <T> T validated(T request) {
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            var first = violations.stream()
+                    .min(Comparator.comparing(v -> v.getPropertyPath().toString()))
+                    .orElseThrow();
+            throw new IllegalArgumentException(
+                    first.getPropertyPath() + ": " + first.getMessage());
+        }
+        return request;
     }
 
     private ImportResult load(MultipartFile file, int columns,
@@ -177,8 +196,9 @@ public class ExportImportController {
     private static void row(StringBuilder csv, Object... values) {
         for (int i = 0; i < values.length; i++) {
             String text = values[i] == null ? "" : values[i].toString();
-            // A leading = + - @ would run as a formula in Excel.
-            if (!text.isEmpty() && "=+-@".indexOf(text.charAt(0)) >= 0 && i > 0) {
+            // A leading = + - @ would run as a formula in Excel, in any column.
+            String stripped = text.stripLeading();
+            if (!stripped.isEmpty() && "=+-@".indexOf(stripped.charAt(0)) >= 0) {
                 text = "'" + text;
             }
             csv.append(i == 0 ? "" : ",").append('"').append(text.replace("\"", "\"\"")).append('"');

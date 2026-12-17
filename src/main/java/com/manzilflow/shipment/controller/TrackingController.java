@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -31,8 +32,9 @@ public class TrackingController {
 
     @GetMapping("/{shipmentNumber}")
     public ResponseEntity<ShipmentTrackingResponse> track(
-            @PathVariable String shipmentNumber) {
-        return ResponseEntity.ok(shipmentService.track(shipmentNumber));
+            @PathVariable String shipmentNumber,
+            @RequestParam(required = false) String token) {
+        return ResponseEntity.ok(shipmentService.track(shipmentNumber, token));
     }
 
     @GetMapping("/{shipmentNumber}/locations")

@@ -19,13 +19,11 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     boolean existsByCompanyAndDriverCodeIgnoreCase(Company company, String driverCode);
     long countByCompanyAndActiveTrue(Company company);
 
-    /** Narrows drivers by the last digits of their number; callers compare the whole number. */
-    @Query("""
-            select d from Driver d
-            where replace(replace(replace(replace(d.phoneNumber, ' ', ''), '-', ''), '(', ''), ')', '')
-                  like concat('%', :suffix)
-            """)
-    List<Driver> findAllByPhoneSuffix(@Param("suffix") String suffix);
+    List<Driver> findAllByNormalisedPhoneNumber(String normalisedPhoneNumber);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select d from Driver d where d.id = :id")
+    Optional<Driver> findByIdForUpdate(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from Driver d where d.id = :id and d.company = :company")

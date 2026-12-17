@@ -3,6 +3,7 @@ package com.manzilflow.customer.service;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.customer.entity.Customer;
 import com.manzilflow.customer.entity.OtpChallenge;
 import com.manzilflow.customer.entity.OtpPurpose;
@@ -72,7 +73,7 @@ public class CustomerDeliveryOtpService {
     public void resend(Customer customer, Long shipmentId) {
         Shipment shipment = shipmentRepository.findByIdAndCustomerForUpdate(
                         shipmentId, customer.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Shipment not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
         if (shipment.getStatus() != ShipmentStatus.OUT_FOR_DELIVERY) {
             throw new IllegalArgumentException("Delivery code is not available for this shipment");
         }

@@ -1,5 +1,6 @@
 package com.manzilflow;
 
+import com.manzilflow.support.DefaultApiTests;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 
@@ -26,11 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties =
-        "spring.datasource.url=jdbc:h2:mem:delivery;MODE=PostgreSQL;DB_CLOSE_DELAY=-1")
-@AutoConfigureMockMvc
-@TestPropertySource(locations = "classpath:application.properties")
-class DeliveryAndVisibilityIntegrationTests {
+class DeliveryAndVisibilityIntegrationTests extends DefaultApiTests {
 
     private static final byte[] PNG = {
             (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00};
@@ -71,6 +68,7 @@ class DeliveryAndVisibilityIntegrationTests {
                  "weight":10}""").andExpect(status().isCreated()));
         long shipmentId = shipment.get("id").asLong();
         String number = shipment.get("shipmentNumber").asText();
+        String trackingToken = shipment.get("publicTrackingToken").asText();
         send(admin, post("/api/v1/shipments/" + shipmentId + "/assignment"),
                 "{\"driverId\":%d,\"vehicleId\":%d}".formatted(driverId, vehicleId))
                 .andExpect(status().isOk());
@@ -82,8 +80,11 @@ class DeliveryAndVisibilityIntegrationTests {
                 {"shipmentId":%d,"latitude":19.07,"longitude":72.87}""".formatted(shipmentId))
                 .andExpect(status().isOk());
 
-        // Anyone can read the status, but not where the driver is.
+        // With the tracking token anyone can read the status, but not where
+        // the driver is; without it the sequential number alone 404s.
         mockMvc.perform(get("/api/v1/tracking/" + number))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/tracking/" + number).param("token", trackingToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentStatus").value("OUT_FOR_DELIVERY"))
                 .andExpect(jsonPath("$.latestLocation").isEmpty())

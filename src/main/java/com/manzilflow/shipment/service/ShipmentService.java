@@ -405,13 +405,18 @@ public class ShipmentService {
     }
 
     @Transactional(readOnly = true)
-    public ShipmentTrackingResponse track(String shipmentNumber) {
-        Shipment shipment = shipmentRepository.findByShipmentNumber(shipmentNumber)
+    public ShipmentTrackingResponse track(String shipmentNumber, String token) {
+        // Public endpoint: the sequential shipment number alone is not
+        // enough; the unguessable tracking token must match too. Missing
+        // or wrong tokens get the same 404 as an unknown number.
+        Shipment shipment = (token == null || token.isBlank()
+                ? java.util.Optional.<Shipment>empty()
+                : shipmentRepository.findByShipmentNumberAndPublicTrackingToken(
+                        shipmentNumber, token.trim()))
                 .orElseThrow(() -> new ResourceNotFoundException("Shipment not found"));
-        // Public endpoint: driver positions are never included.
-        return ShipmentTrackingResponse.from(
-                shipment, historyRepository.findAllByShipmentOrderByChangedAtAscIdAsc(shipment),
-                List.of());
+        // Driver positions and street addresses are never included publicly.
+        return ShipmentTrackingResponse.fromPublic(
+                shipment, historyRepository.findAllByShipmentOrderByChangedAtAscIdAsc(shipment));
     }
 
     private User currentUser(Authentication authentication) {
