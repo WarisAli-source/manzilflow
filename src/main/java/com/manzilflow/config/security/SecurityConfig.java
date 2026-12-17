@@ -80,8 +80,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    PasswordEncoder passwordEncoder(@Value("${app.security.bcrypt-strength:10}") int strength) {
+        // Production keeps the default cost; tests lower it so hashing does not dominate the run time.
+        return new BCryptPasswordEncoder(strength);
     }
 
     @Bean
