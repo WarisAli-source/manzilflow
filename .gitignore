@@ -1,5 +1,8 @@
 HELP.md
 target/
+
+### User uploads (runtime data, never commit) ###
+uploads/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
