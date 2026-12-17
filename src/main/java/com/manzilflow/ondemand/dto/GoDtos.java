@@ -117,4 +117,16 @@ public final class GoDtos {
                                  int trips, Double averageRating, int ratings, java.util.List<OrderResponse> recent,
                                  BigDecimal commission, BigDecimal net, BigDecimal settled, BigDecimal due,
                                  java.util.List<SettlementRow> settlements) {}
+
+    public record OnlineRequest(boolean online, BigDecimal latitude, BigDecimal longitude) {}
+
+    public record AvailableJob(
+            Long id, String vehicleType, String pickupAddress, BigDecimal pickupLat, BigDecimal pickupLng,
+            String dropAddress, BigDecimal dropLat, BigDecimal dropLng, String itemDescription,
+            BigDecimal distanceKm, BigDecimal fare, BigDecimal youEarn, BigDecimal pickupDistanceKm,
+            String paymentMode, Instant createdAt) {}
+
+    public record DriverProfile(
+            Long id, String name, String phone, String email, String vehicleType, String vehicleNumber,
+            boolean independent, boolean online, Double rating, int ratingCount, int trips) {}
 }
