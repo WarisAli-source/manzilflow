@@ -479,6 +479,7 @@ public class GoService {
         }
         Driver me = currentDriver(authentication);
         me.setGoReleaseCount(me.getGoReleaseCount() + 1);
+        notifier.released();
         if (me.getGoReleaseCount() % 5 == 0) me.setGoOnline(false); // repeated releases: forced offline
         order.setDriver(null);
         order.setStatus(GoStatus.REQUESTED);
