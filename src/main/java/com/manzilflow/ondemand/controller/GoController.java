@@ -184,6 +184,16 @@ public class GoController {
         return service.updateFare(vehicleType, request);
     }
 
+    @GetMapping("/go/driver/trips")
+    @PreAuthorize("hasRole('DRIVER')")
+    public Page<OrderResponse> trips(Authentication authentication,
+                                     @RequestParam(defaultValue = "0") int page,
+                                     @RequestParam(defaultValue = "20") int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return driverService.trips(authentication, PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id")));
+    }
+
     @GetMapping("/go/driver/earnings")
     @PreAuthorize("hasRole('DRIVER')")
     public DriverEarnings earnings(Authentication authentication) {
