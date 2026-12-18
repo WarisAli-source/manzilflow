@@ -24,6 +24,8 @@ import com.manzilflow.ondemand.entity.GoStatus;
 import com.manzilflow.ondemand.repository.GoFareRuleRepository;
 import com.manzilflow.ondemand.repository.GoOrderRepository;
 import com.manzilflow.platform.service.PlatformInsightsService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -166,6 +168,11 @@ public class GoService {
     public List<OrderResponse> allOrders() {
         return orders.findAllByOrderByIdDesc().stream()
                 .map(o -> OrderResponse.from(o, false)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> allOrders(Pageable pageable) {
+        return orders.findAllByOrderByIdDesc(pageable).map(o -> OrderResponse.from(o, false));
     }
 
     @Transactional(readOnly = true)
