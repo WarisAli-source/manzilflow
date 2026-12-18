@@ -1,0 +1,1 @@
+ALTER TABLE drivers ADD COLUMN go_location_pinned BOOLEAN NOT NULL DEFAULT FALSE;
