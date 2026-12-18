@@ -29,7 +29,8 @@ public class GoSurgeService {
         if (open < MIN_OPEN_FOR_SURGE) return BigDecimal.ONE;
         var busy = policy.busyDriverIds();
         long idle = drivers.findAllByGoOnlineTrue().stream().filter(d -> !busy.contains(d.getId())).count();
-        double ratio = (double) open / Math.max(1, idle);
+        if (idle == 0) return BigDecimal.ONE; // nobody online to attract, so a higher price would only deter customers
+        double ratio = (double) open / idle;
         if (ratio >= 3) return new BigDecimal("1.50");
         if (ratio >= 2) return new BigDecimal("1.30");
         if (ratio >= 1.5) return new BigDecimal("1.15");
