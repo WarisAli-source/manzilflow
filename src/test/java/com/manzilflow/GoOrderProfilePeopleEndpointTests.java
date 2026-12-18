@@ -937,6 +937,36 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
     }
 
     @Test
+    void platformOrdersAndDriverTripsReturnPageMetadata() throws Exception {
+        CustomerAccount customer = customer();
+        createOrder(customer);
+        createOrder(customer);
+        JsonNode platformPage = body(send(owner(), get("/api/v1/platform/go/orders/page?page=0&size=1"))
+                .andExpect(status().isOk()));
+        assertEquals(1, platformPage.get("content").size());
+        assertTrue(platformPage.get("totalElements").asLong() >= 2);
+        assertTrue(platformPage.get("totalPages").asInt() >= 2);
+        assertEquals(0, platformPage.get("number").asInt());
+        assertEquals(1, platformPage.get("size").asInt());
+
+        DriverAccount driver = driver();
+        JsonNode created = createOrder(customer);
+        long orderId = created.get("id").asLong();
+        assign(orderId, driver.driverId());
+        send(driver.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        send(driver.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + created.get("deliveryCode").asText() + "\"}")
+                .andExpect(status().isOk());
+        JsonNode trips = body(send(driver.token(), get("/api/v1/go/driver/trips?page=0&size=1"))
+                .andExpect(status().isOk()));
+        assertEquals(1, trips.get("content").size());
+        assertEquals(orderId, trips.get("content").get(0).get("id").asLong());
+        assertEquals(1, trips.get("totalElements").asLong());
+        assertEquals(1, trips.get("size").asInt());
+    }
+
+    @Test
     void driverRateCustomerAndEarnings() throws Exception {
         // A driver with no deliveries sees zeroes, not an error.
         DriverAccount idle = driver();
