@@ -1,6 +1,9 @@
 package com.manzilflow.ondemand.controller;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import com.manzilflow.ondemand.dto.GoDtos.*;
 import com.manzilflow.ondemand.service.GoDriverService;
@@ -137,6 +140,16 @@ public class GoController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public List<OrderResponse> allOrders() {
         return service.allOrders();
+    }
+
+    @GetMapping("/platform/go/orders/page")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public Page<OrderResponse> allOrdersPage(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return service.allOrders(PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id")));
     }
 
     @GetMapping("/platform/go/drivers")
