@@ -80,8 +80,7 @@ public class GoService {
         String vehicleType = request.vehicleType().trim().toUpperCase(Locale.ROOT);
         GoFareRule rule = fares.findById(vehicleType)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown vehicle type"));
-        BigDecimal km = distance(request.pickupLat(), request.pickupLng(),
-                request.dropLat(), request.dropLng());
+        BigDecimal km = routeDistance(request.pickupLat(), request.pickupLng(), request.stops(), request.dropLat(), request.dropLng());
         GoOrder order = new GoOrder();
         order.setCustomer(customer);
         order.setVehicleType(vehicleType);
