@@ -31,6 +31,11 @@ public class GoTestToolsController {
         return Map.of("enabled", tools.enabled());
     }
 
+    @GetMapping("/drivers/{id}")
+    public GoTestToolsService.DriverState state(@PathVariable Long id) {
+        return tools.state(id);
+    }
+
     @PostMapping("/drivers/{id}/location")
     public ResponseEntity<Void> pin(@PathVariable Long id, @Valid @RequestBody PinRequest request) {
         tools.pinLocation(id, request.latitude(), request.longitude());
