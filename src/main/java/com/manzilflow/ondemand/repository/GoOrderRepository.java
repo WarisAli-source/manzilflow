@@ -27,6 +27,8 @@ public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByDriverOrderByIdDesc(Driver driver);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
+    Page<GoOrder> findByDriverAndStatusOrderByIdDesc(Driver driver, GoStatus status, Pageable pageable);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByDriverAndStatusInOrderByIdDesc(Driver driver, Collection<GoStatus> statuses);
 
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
