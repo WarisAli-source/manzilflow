@@ -86,4 +86,8 @@ public class Driver extends BaseEntity {
 
     @Column(name = "go_release_count", nullable = false)
     private int goReleaseCount = 0;
+
+    /** Test tool: while true the driver's location is fixed by a super admin and device GPS is ignored. */
+    @Column(name = "go_location_pinned", nullable = false)
+    private boolean goLocationPinned = false;
 }

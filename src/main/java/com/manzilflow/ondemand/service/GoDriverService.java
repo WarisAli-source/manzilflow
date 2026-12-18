@@ -82,10 +82,11 @@ public class GoDriverService {
         if (order.getStatus() != GoStatus.ASSIGNED && order.getStatus() != GoStatus.PICKED_UP) {
             throw new IllegalArgumentException("Order is not active");
         }
+        Driver me = currentDriver(authentication);
+        if (me.isGoLocationPinned()) return; // location is fixed by a super admin for testing
         order.setDriverLat(request.latitude());
         order.setDriverLng(request.longitude());
         order.setDriverLocationAt(Instant.now());
-        Driver me = currentDriver(authentication);
         me.setGoLat(request.latitude());
         me.setGoLng(request.longitude());
         me.setGoLocationAt(Instant.now());
@@ -166,7 +167,7 @@ public class GoDriverService {
             throw new IllegalArgumentException("Your account is not active");
         }
         driver.setGoOnline(request.online());
-        if (request.latitude() != null && request.longitude() != null) {
+        if (!driver.isGoLocationPinned() && request.latitude() != null && request.longitude() != null) {
             driver.setGoLat(request.latitude());
             driver.setGoLng(request.longitude());
             driver.setGoLocationAt(Instant.now());
