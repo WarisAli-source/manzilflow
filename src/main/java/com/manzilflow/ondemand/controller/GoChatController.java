@@ -5,6 +5,8 @@ import com.manzilflow.ondemand.dto.GoChatDtos.MessageResponse;
 import com.manzilflow.ondemand.dto.GoChatDtos.SendMessageRequest;
 import com.manzilflow.ondemand.service.GoChatService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -19,11 +21,11 @@ public class GoChatController {
     public List<MessageResponse> customerMessages(Authentication auth, @PathVariable Long id) { return chat.customerMessages(auth, id); }
     @PostMapping("/go/orders/{id}/messages")
     @PreAuthorize("hasRole('CUSTOMER')")
-    public MessageResponse customerSend(Authentication auth, @PathVariable Long id, @Valid @RequestBody SendMessageRequest request) { return chat.customerSend(auth, id, request); }
+    public ResponseEntity<MessageResponse> customerSend(Authentication auth, @PathVariable Long id, @Valid @RequestBody SendMessageRequest request) { return ResponseEntity.status(HttpStatus.CREATED).body(chat.customerSend(auth, id, request)); }
     @GetMapping("/go/driver/jobs/{id}/messages")
     @PreAuthorize("hasRole('DRIVER')")
     public List<MessageResponse> driverMessages(Authentication auth, @PathVariable Long id) { return chat.driverMessages(auth, id); }
     @PostMapping("/go/driver/jobs/{id}/messages")
     @PreAuthorize("hasRole('DRIVER')")
-    public MessageResponse driverSend(Authentication auth, @PathVariable Long id, @Valid @RequestBody SendMessageRequest request) { return chat.driverSend(auth, id, request); }
+    public ResponseEntity<MessageResponse> driverSend(Authentication auth, @PathVariable Long id, @Valid @RequestBody SendMessageRequest request) { return ResponseEntity.status(HttpStatus.CREATED).body(chat.driverSend(auth, id, request)); }
 }
