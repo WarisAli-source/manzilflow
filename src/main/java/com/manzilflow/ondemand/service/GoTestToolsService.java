@@ -54,6 +54,26 @@ public class GoTestToolsService {
         load(driverId).setGoLocationPinned(false);
     }
 
+    public record Point(Long orderId, String status, String pickupAddress, String dropAddress,
+                        BigDecimal pickupLat, BigDecimal pickupLng, BigDecimal dropLat, BigDecimal dropLng) {}
+
+    public record DriverState(BigDecimal latitude, BigDecimal longitude, boolean pinned, Point activeOrder, java.util.List<Point> openRequests) {}
+
+    /** Where the driver is now, the job they are on, and the open requests, so the UI can suggest nearby places. */
+    @Transactional(readOnly = true)
+    public DriverState state(Long driverId) {
+        Driver driver = load(driverId);
+        Point active = orders.findAllByDriverAndStatusInOrderByIdDesc(driver, GoDispatchPolicy.ACTIVE).stream()
+                .findFirst().map(this::point).orElse(null);
+        var open = orders.findTop50ByStatusOrderByIdAsc(GoStatus.REQUESTED).stream().limit(5).map(this::point).toList();
+        return new DriverState(driver.getGoLat(), driver.getGoLng(), driver.isGoLocationPinned(), active, open);
+    }
+
+    private Point point(com.manzilflow.ondemand.entity.GoOrder o) {
+        return new Point(o.getId(), o.getStatus().name(), o.getPickupAddress(), o.getDropAddress(),
+                o.getPickupLat(), o.getPickupLng(), o.getDropLat(), o.getDropLng());
+    }
+
     private Driver load(Long driverId) {
         if (!enabled) throw new ResourceNotFoundException("Not found");
         return drivers.findById(driverId).orElseThrow(() -> new ResourceNotFoundException("Driver not found"));
