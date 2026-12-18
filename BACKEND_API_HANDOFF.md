@@ -794,7 +794,7 @@ Flyway migration V25 adds `users.platform_managed`.
 Go quote and booking requests accept an optional `stops` array with up to five ordered
 intermediate locations. Each stop is `{address, latitude, longitude}`. Fare distance
 is calculated across pickup → each stop → drop, and order responses include the
-ordered `stops` array. Flyway V41 creates `go_order_stops`; existing bookings
+ordered `stops` array. Flyway V46 creates `go_order_stops`; existing bookings
 remain valid with no stops.
 
 Customer/driver order chat is available while an order is active:
@@ -805,7 +805,7 @@ Customer/driver order chat is available while an order is active:
 - Responses include sender type/name, message text and creation timestamp.
 - Access is scoped to the customer who owns the order or the driver currently
   assigned to it. Chat closes when the order is delivered or cancelled.
-- Flyway V40 creates `go_chat_messages`.
+- Flyway V45 creates `go_chat_messages`.
 
 Pagination:
 
