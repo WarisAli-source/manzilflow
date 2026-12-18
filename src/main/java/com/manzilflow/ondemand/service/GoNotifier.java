@@ -127,6 +127,17 @@ public class GoNotifier {
                                 : ""));
     }
 
+    public void licenceExpiring(Driver driver, long days) {
+        String message = days <= 0
+                ? "Your driving licence has expired, so you cannot take Go jobs until you upload a renewed one."
+                : "Your driving licence expires in " + days + " day" + (days == 1 ? "" : "s") + ". Renew it to keep receiving Go jobs.";
+        users.findByDriver(driver).ifPresent(user -> {
+            inApp.notifyUser(user, "Licence reminder", message, "GO_DRIVER", driver.getId());
+            email("go-licence", user.getEmail(), "Licence reminder", "Licence reminder", message,
+                    "Open the driver app", frontendUrl);
+        });
+    }
+
     public void released() {
         hub.changed();
     }
