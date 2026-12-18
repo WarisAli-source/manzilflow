@@ -124,6 +124,7 @@ public class GoService {
         if (order.getStatus() != GoStatus.REQUESTED && order.getStatus() != GoStatus.ASSIGNED) {
             throw new IllegalArgumentException("This order can no longer be cancelled");
         }
+        if (order.getStatus() == GoStatus.ASSIGNED) order.setCancelFee(CANCEL_FEE);
         order.setStatus(GoStatus.CANCELLED);
         order.setCancelledAt(Instant.now());
         order.setCancelReason(reason == null || reason.isBlank() ? "Cancelled by customer" : reason.trim());
@@ -379,6 +380,7 @@ public class GoService {
 
     // ---- driver job board ----
 
+    private static final BigDecimal CANCEL_FEE = BigDecimal.valueOf(20);
     private static final BigDecimal NEARBY_KM = BigDecimal.valueOf(15);
 
     @Transactional
@@ -475,6 +477,9 @@ public class GoService {
         if (order.getStatus() != GoStatus.ASSIGNED) {
             throw new IllegalArgumentException("Only jobs that are not picked up can be released");
         }
+        Driver me = currentDriver(authentication);
+        me.setGoReleaseCount(me.getGoReleaseCount() + 1);
+        if (me.getGoReleaseCount() % 5 == 0) me.setGoOnline(false); // repeated releases: forced offline
         order.setDriver(null);
         order.setStatus(GoStatus.REQUESTED);
         order.setAssignedAt(null);

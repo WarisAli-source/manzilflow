@@ -1,0 +1,7 @@
+ALTER TABLE go_orders ADD COLUMN cancel_fee NUMERIC(10, 2) NOT NULL DEFAULT 0;
+ALTER TABLE go_orders ADD COLUMN tip NUMERIC(10, 2) NOT NULL DEFAULT 0;
+ALTER TABLE drivers ADD COLUMN go_release_count INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE go_order_proofs (
+    id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL UNIQUE REFERENCES go_orders(id),
+    content_type VARCHAR(100) NOT NULL, data BYTEA NOT NULL,
+    created_by VARCHAR(255), created_at TIMESTAMP NOT NULL, updated_by VARCHAR(255), updated_at TIMESTAMP NOT NULL);
