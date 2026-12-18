@@ -84,12 +84,13 @@ public final class GoDtos {
      * for company drivers who have not set one).
      */
     public record DriverOption(Long id, String name, String phoneNumber, String company,
-                               boolean online, boolean busy, String vehicleType) {
+                               boolean online, boolean busy, String vehicleType,
+                               BigDecimal latitude, BigDecimal longitude, Instant locationAt) {
         public static DriverOption from(Driver driver, boolean busy) {
             return new DriverOption(driver.getId(),
                     driver.getFirstName() + " " + driver.getLastName(), driver.getPhoneNumber(),
                     driver.getCompany().getName(), driver.isGoOnline(), busy,
-                    driver.getGoVehicleType());
+                    driver.getGoVehicleType(), driver.getGoLat(), driver.getGoLng(), driver.getGoLocationAt());
         }
     }
 
