@@ -3,6 +3,7 @@ package com.manzilflow.ondemand.controller;
 import java.util.List;
 
 import com.manzilflow.ondemand.dto.GoDtos.*;
+import com.manzilflow.ondemand.service.GoDriverService;
 import com.manzilflow.ondemand.service.GoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -16,9 +17,11 @@ import org.springframework.web.bind.annotation.*;
 public class GoController {
 
     private final GoService service;
+    private final GoDriverService driverService;
 
-    public GoController(GoService service) {
+    public GoController(GoService service, GoDriverService driverService) {
         this.service = service;
+        this.driverService = driverService;
     }
 
     // customer
@@ -67,57 +70,57 @@ public class GoController {
     @GetMapping("/go/driver/jobs")
     @PreAuthorize("hasRole('DRIVER')")
     public List<OrderResponse> jobs(Authentication authentication) {
-        return service.driverJobs(authentication);
+        return driverService.driverJobs(authentication);
     }
 
     @GetMapping("/go/driver/me")
     @PreAuthorize("hasRole('DRIVER')")
     public DriverProfile driverMe(Authentication authentication) {
-        return service.driverProfile(authentication);
+        return driverService.driverProfile(authentication);
     }
 
     @PostMapping("/go/driver/online")
     @PreAuthorize("hasRole('DRIVER')")
     public DriverProfile online(Authentication authentication, @RequestBody OnlineRequest request) {
-        return service.setOnline(authentication, request);
+        return driverService.setOnline(authentication, request);
     }
 
     @PutMapping("/go/driver/vehicle")
     @PreAuthorize("hasRole('DRIVER')")
     public DriverProfile vehicle(Authentication authentication, @Valid @RequestBody VehicleRequest request) {
-        return service.updateVehicle(authentication, request);
+        return driverService.updateVehicle(authentication, request);
     }
 
     @PostMapping("/go/driver/jobs/{id}/release")
     @PreAuthorize("hasRole('DRIVER')")
     public ResponseEntity<Void> release(Authentication authentication, @PathVariable Long id) {
-        service.release(authentication, id);
+        driverService.release(authentication, id);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/go/driver/available")
     @PreAuthorize("hasRole('DRIVER')")
     public List<AvailableJob> available(Authentication authentication) {
-        return service.availableJobs(authentication);
+        return driverService.availableJobs(authentication);
     }
 
     @PostMapping("/go/driver/jobs/{id}/accept")
     @PreAuthorize("hasRole('DRIVER')")
     public OrderResponse accept(Authentication authentication, @PathVariable Long id) {
-        return service.accept(authentication, id);
+        return driverService.accept(authentication, id);
     }
 
     @PostMapping("/go/driver/jobs/{id}/pickup")
     @PreAuthorize("hasRole('DRIVER')")
     public OrderResponse pickup(Authentication authentication, @PathVariable Long id) {
-        return service.pickup(authentication, id);
+        return driverService.pickup(authentication, id);
     }
 
     @PostMapping("/go/driver/jobs/{id}/location")
     @PreAuthorize("hasRole('DRIVER')")
     public ResponseEntity<Void> location(Authentication authentication, @PathVariable Long id,
                                          @Valid @RequestBody LocationRequest request) {
-        service.location(authentication, id, request);
+        driverService.location(authentication, id, request);
         return ResponseEntity.noContent().build();
     }
 
@@ -125,7 +128,7 @@ public class GoController {
     @PreAuthorize("hasRole('DRIVER')")
     public OrderResponse deliver(Authentication authentication, @PathVariable Long id,
                                  @Valid @RequestBody DeliverRequest request) {
-        return service.deliver(authentication, id, request.code());
+        return driverService.deliver(authentication, id, request.code());
     }
 
     // super admin
@@ -171,13 +174,13 @@ public class GoController {
     @GetMapping("/go/driver/earnings")
     @PreAuthorize("hasRole('DRIVER')")
     public DriverEarnings earnings(Authentication authentication) {
-        return service.earnings(authentication);
+        return driverService.earnings(authentication);
     }
 
     @PostMapping("/go/driver/jobs/{id}/rate-customer")
     @PreAuthorize("hasRole('DRIVER')")
     public OrderResponse rateCustomer(Authentication authentication, @PathVariable Long id,
                                       @Valid @RequestBody RatingRequest request) {
-        return service.rateCustomer(authentication, id, request.rating());
+        return driverService.rateCustomer(authentication, id, request.rating());
     }
 }

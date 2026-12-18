@@ -14,6 +14,7 @@ import jakarta.persistence.LockModeType;
 
 public interface DriverRepository extends JpaRepository<Driver, Long> {
     List<Driver> findAllByCompany(Company company);
+    List<Driver> findAllByGoOnlineTrue();
     List<Driver> findAllByCompanyAndActiveTrueOrderByFirstNameAscLastNameAsc(Company company);
     Optional<Driver> findByIdAndCompany(Long id, Company company);
     boolean existsByCompanyAndDriverCodeIgnoreCase(Company company, String driverCode);

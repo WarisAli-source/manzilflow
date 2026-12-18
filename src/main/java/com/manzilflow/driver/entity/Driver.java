@@ -83,4 +83,7 @@ public class Driver extends BaseEntity {
 
     @Column(name = "go_location_at")
     private java.time.Instant goLocationAt;
+
+    @Column(name = "go_release_count", nullable = false)
+    private int goReleaseCount = 0;
 }

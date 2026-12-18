@@ -1,0 +1,6 @@
+CREATE TABLE go_promo_codes (
+    id BIGSERIAL PRIMARY KEY, code VARCHAR(30) NOT NULL UNIQUE, percent_off INTEGER NOT NULL,
+    max_discount NUMERIC(10, 2) NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE,
+    expires_at TIMESTAMP WITH TIME ZONE, uses_left INTEGER,
+    created_by VARCHAR(255), created_at TIMESTAMP NOT NULL, updated_by VARCHAR(255), updated_at TIMESTAMP NOT NULL);
+ALTER TABLE go_orders ADD COLUMN discount NUMERIC(10, 2) NOT NULL DEFAULT 0;

@@ -29,11 +29,14 @@ public class GoNotifier {
     private final UserRepository users;
     private final String adminEmail;
     private final String frontendUrl;
+    private final GoEventHub hub;
 
     public GoNotifier(ApplicationEventPublisher publisher, InAppNotificationService inApp,
                       UserRepository users,
                       @Value("${app.platform.admin-email:}") String adminEmail,
-                      @Value("${app.frontend-url:}") String frontendUrl) {
+                      @Value("${app.frontend-url:}") String frontendUrl,
+                      GoEventHub hub) {
+        this.hub = hub;
         this.publisher = publisher;
         this.inApp = inApp;
         this.users = users;
@@ -43,6 +46,7 @@ public class GoNotifier {
     }
 
     public void newOrder(GoOrder order) {
+        hub.changed();
         email("go-new-order", adminEmail, "New Go order #" + order.getId(), "New Go order",
                 "Order #" + order.getId() + " from " + order.getPickupAddress() + " to "
                         + order.getDropAddress() + " is waiting for a driver.",
@@ -62,6 +66,7 @@ public class GoNotifier {
     }
 
     public void assigned(GoOrder order, Driver driver) {
+        hub.changed();
         String driverName = driver.getFirstName() + " " + driver.getLastName();
         toCustomer(order, "Driver assigned to your delivery",
                 driverName + " (" + driver.getPhoneNumber() + ") is on the way to pick up order #"
@@ -81,6 +86,7 @@ public class GoNotifier {
      */
     public void reassigned(GoOrder order, Driver previousDriver, Driver newDriver,
                            GoStatus previousStatus) {
+        hub.changed();
         boolean alreadyPickedUp = previousStatus == GoStatus.PICKED_UP;
         if (previousDriver != null) {
             notifyDriver("go-job-reassigned", previousDriver, order, "Go job reassigned",
@@ -121,17 +127,35 @@ public class GoNotifier {
                                 : ""));
     }
 
+    public void licenceExpiring(Driver driver, long days) {
+        String message = days <= 0
+                ? "Your driving licence has expired, so you cannot take Go jobs until you upload a renewed one."
+                : "Your driving licence expires in " + days + " day" + (days == 1 ? "" : "s") + ". Renew it to keep receiving Go jobs.";
+        users.findByDriver(driver).ifPresent(user -> {
+            inApp.notifyUser(user, "Licence reminder", message, "GO_DRIVER", driver.getId());
+            email("go-licence", user.getEmail(), "Licence reminder", "Licence reminder", message,
+                    "Open the driver app", frontendUrl);
+        });
+    }
+
+    public void released() {
+        hub.changed();
+    }
+
     public void pickedUp(GoOrder order) {
+        hub.changed();
         toCustomer(order, "Your parcel was picked up",
                 "Order #" + order.getId() + " is now on the way to " + order.getDropAddress() + ".");
     }
 
     public void delivered(GoOrder order) {
+        hub.changed();
         toCustomer(order, "Delivered",
                 "Order #" + order.getId() + " was delivered. Please rate your driver in the app.");
     }
 
     public void cancelled(GoOrder order, boolean byCustomer) {
+        hub.changed();
         if (order.getDriver() != null) {
             users.findByDriver(order.getDriver()).ifPresent(user ->
                     inApp.notifyUser(user, "Go job cancelled",

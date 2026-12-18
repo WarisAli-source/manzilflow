@@ -27,6 +27,8 @@ public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findTop50ByStatusOrderByIdAsc(GoStatus status);
 
+    long countByStatus(GoStatus status);
+
     long countByDriverAndStatus(Driver driver, GoStatus status);
 
     boolean existsByDriverAndStatusIn(Driver driver, Collection<GoStatus> statuses);
