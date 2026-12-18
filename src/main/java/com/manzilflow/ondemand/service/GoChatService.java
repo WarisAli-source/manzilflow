@@ -1,6 +1,7 @@
 package com.manzilflow.ondemand.service;
 
 import java.util.List;
+import java.util.Comparator;
 import com.manzilflow.common.exception.ResourceNotFoundException;
 import com.manzilflow.customer.entity.Customer;
 import com.manzilflow.customer.repository.CustomerRepository;
@@ -57,7 +58,9 @@ public class GoChatService {
         return users.findByEmailIgnoreCase(a.getName()).map(u -> u.getDriver()).orElseThrow(() -> new ResourceNotFoundException("Driver account not found"));
     }
     private List<MessageResponse> list(GoOrder o) {
-        return messages.findTop100ByOrder_IdOrderByCreatedAtAsc(o.getId()).stream().map(m -> response(m)).toList();
+        return messages.findTop100ByOrder_IdOrderByCreatedAtDesc(o.getId()).stream()
+                .sorted(Comparator.comparing(GoChatMessage::getCreatedAt).thenComparing(GoChatMessage::getId))
+                .map(this::response).toList();
     }
     private MessageResponse save(GoOrder o, String type, Long senderId, String name, SendMessageRequest request) {
         if (o.getStatus() == GoStatus.DELIVERED || o.getStatus() == GoStatus.CANCELLED) throw new IllegalArgumentException("Chat is closed for completed or cancelled orders");
