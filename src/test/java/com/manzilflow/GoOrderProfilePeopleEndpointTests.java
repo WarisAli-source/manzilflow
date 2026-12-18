@@ -124,6 +124,8 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
         send(null, get("/api/v1/go/me")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/go/driver/jobs")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/go/driver/earnings")).andExpect(status().isUnauthorized());
+        send(null, get("/api/v1/go/orders/1/messages")).andExpect(status().isUnauthorized());
+        send(null, post("/api/v1/go/driver/jobs/1/messages"), "{\"message\":\"hello\"}").andExpect(status().isUnauthorized());
         send(null, get("/api/v1/platform/go/orders")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/platform/go/drivers")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/platform/go/fares")).andExpect(status().isUnauthorized());
@@ -140,6 +142,7 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
         // A customer cannot use driver or platform routes.
         send(customer.token(), get("/api/v1/go/driver/jobs")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/go/driver/earnings")).andExpect(status().isForbidden());
+        send(customer.token(), get("/api/v1/go/driver/jobs/1/messages")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/platform/go/orders")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/platform/go/fares")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/platform/go/customers")).andExpect(status().isForbidden());
@@ -147,6 +150,7 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
         // A driver cannot use customer or platform routes.
         send(driver.token(), post("/api/v1/go/quote"), quoteBody()).andExpect(status().isForbidden());
         send(driver.token(), get("/api/v1/go/orders")).andExpect(status().isForbidden());
+        send(driver.token(), get("/api/v1/go/orders/1/messages")).andExpect(status().isForbidden());
         send(driver.token(), get("/api/v1/go/me")).andExpect(status().isForbidden());
         send(driver.token(), get("/api/v1/platform/go/orders")).andExpect(status().isForbidden());
 
