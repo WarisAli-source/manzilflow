@@ -21,9 +21,36 @@ public class GoExtrasController {
     public record TipRequest(@NotNull BigDecimal amount) {}
 
     private final GoExtrasService service;
+    private final com.manzilflow.ondemand.service.GoPromoService promos;
 
-    public GoExtrasController(GoExtrasService service) {
+    public GoExtrasController(GoExtrasService service, com.manzilflow.ondemand.service.GoPromoService promos) {
         this.service = service;
+        this.promos = promos;
+    }
+
+    @GetMapping("/go/promo/{code}")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public com.manzilflow.ondemand.service.GoPromoService.PromoResponse checkPromo(@PathVariable String code) {
+        return promos.check(code);
+    }
+
+    @GetMapping("/platform/go/promos")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public java.util.List<com.manzilflow.ondemand.service.GoPromoService.PromoResponse> listPromos() {
+        return promos.list();
+    }
+
+    @PostMapping("/platform/go/promos")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public com.manzilflow.ondemand.service.GoPromoService.PromoResponse createPromo(
+            @jakarta.validation.Valid @RequestBody com.manzilflow.ondemand.service.GoPromoService.PromoRequest request) {
+        return promos.create(request);
+    }
+
+    @PostMapping("/platform/go/promos/{id}/active")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public com.manzilflow.ondemand.service.GoPromoService.PromoResponse setPromoActive(@PathVariable Long id, @RequestBody java.util.Map<String, Boolean> body) {
+        return promos.setActive(id, Boolean.TRUE.equals(body.get("active")));
     }
 
     @GetMapping("/go/orders/{id}/extras")

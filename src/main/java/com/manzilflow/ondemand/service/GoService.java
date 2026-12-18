@@ -41,11 +41,12 @@ public class GoService {
     private final GoNotifier notifier;
     private final PlatformInsightsService platformAudit;
     private final GoDispatchPolicy policy;
+    private final GoPromoService promoService;
 
     public GoService(GoOrderRepository orders, GoFareRuleRepository fares,
                      CustomerRepository customers, DriverRepository drivers,
                      GoNotifier notifier, PlatformInsightsService platformAudit,
-                     GoDispatchPolicy policy) {
+                     GoDispatchPolicy policy, GoPromoService promoService) {
         this.orders = orders;
         this.fares = fares;
         this.customers = customers;
@@ -53,6 +54,7 @@ public class GoService {
         this.notifier = notifier;
         this.platformAudit = platformAudit;
         this.policy = policy;
+        this.promoService = promoService;
     }
 
     // ---- customer ----
@@ -88,7 +90,13 @@ public class GoService {
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
         order.setDistanceKm(km);
-        order.setFare(fareFor(rule, km));
+        BigDecimal fare = fareFor(rule, km);
+        if (request.promoCode() != null && !request.promoCode().isBlank()) {
+            BigDecimal discount = promoService.redeem(request.promoCode(), fare);
+            order.setDiscount(discount);
+            fare = fare.subtract(discount);
+        }
+        order.setFare(fare);
         order.setDeliveryCode(String.format("%06d", RANDOM.nextInt(1_000_000)));
         GoOrder saved = orders.save(order);
         notifier.newOrder(saved);

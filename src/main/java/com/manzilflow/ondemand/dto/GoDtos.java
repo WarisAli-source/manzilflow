@@ -37,7 +37,8 @@ public final class GoDtos {
             @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal dropLng,
             @Size(max = 300) String itemDescription,
             @NotBlank @Size(max = 100) String receiverName,
-            @NotBlank @Size(max = 20) String receiverPhone) {}
+            @NotBlank @Size(max = 20) String receiverPhone,
+            @Size(max = 30) String promoCode) {}
 
     public record CancelRequest(@Size(max = 200) String reason) {}
 
