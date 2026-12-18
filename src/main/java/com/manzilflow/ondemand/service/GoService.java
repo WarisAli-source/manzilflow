@@ -20,6 +20,7 @@ import com.manzilflow.driver.repository.DriverRepository;
 import com.manzilflow.ondemand.dto.GoDtos.*;
 import com.manzilflow.ondemand.entity.GoFareRule;
 import com.manzilflow.ondemand.entity.GoOrder;
+import com.manzilflow.ondemand.entity.GoStop;
 import com.manzilflow.ondemand.entity.GoStatus;
 import com.manzilflow.ondemand.repository.GoFareRuleRepository;
 import com.manzilflow.ondemand.repository.GoOrderRepository;
@@ -65,8 +66,7 @@ public class GoService {
 
     @Transactional(readOnly = true)
     public List<QuoteLine> quote(QuoteRequest request) {
-        BigDecimal km = distance(request.pickupLat(), request.pickupLng(),
-                request.dropLat(), request.dropLng());
+        BigDecimal km = routeDistance(request.pickupLat(), request.pickupLng(), request.stops(), request.dropLat(), request.dropLng());
         BigDecimal surge = surgeService.multiplier();
         return fares.findAll().stream()
                 .sorted((a, b) -> a.getBaseFare().compareTo(b.getBaseFare()))
@@ -91,6 +91,10 @@ public class GoService {
         order.setDropAddress(request.dropAddress().trim());
         order.setDropLat(request.dropLat());
         order.setDropLng(request.dropLng());
+        if (request.stops() != null) {
+            order.getStops().addAll(request.stops().stream()
+                    .map(stop -> new GoStop(stop.address().trim(), stop.latitude(), stop.longitude())).toList());
+        }
         order.setItemDescription(request.itemDescription());
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
@@ -310,6 +314,20 @@ public class GoService {
         Object[] stats = cache.computeIfAbsent(order.getDriver().getId(), id -> orders.ratingStats(order.getDriver()).get(0));
         Double average = stats[0] == null ? null : ((Number) stats[0]).doubleValue();
         return response.withDriverRating(average, ((Number) stats[1]).intValue());
+    }
+
+    private BigDecimal routeDistance(BigDecimal pLat, BigDecimal pLng, List<StopRequest> stops, BigDecimal dLat, BigDecimal dLng) {
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal fromLat = pLat;
+        BigDecimal fromLng = pLng;
+        if (stops != null) {
+            for (StopRequest stop : stops) {
+                total = total.add(distance(fromLat, fromLng, stop.latitude(), stop.longitude()));
+                fromLat = stop.latitude();
+                fromLng = stop.longitude();
+            }
+        }
+        return total.add(distance(fromLat, fromLng, dLat, dLng)).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private BigDecimal distance(BigDecimal pLat, BigDecimal pLng, BigDecimal dLat, BigDecimal dLng) {
