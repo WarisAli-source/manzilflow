@@ -6,10 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
 import com.manzilflow.ondemand.dto.GoDtos.*;
-import com.manzilflow.ondemand.dto.GoChatDtos.MessageResponse;
-import com.manzilflow.ondemand.dto.GoChatDtos.SendMessageRequest;
 import com.manzilflow.ondemand.service.GoDriverService;
-import com.manzilflow.ondemand.service.GoChatService;
 import com.manzilflow.ondemand.service.GoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -24,12 +21,10 @@ public class GoController {
 
     private final GoService service;
     private final GoDriverService driverService;
-    private final GoChatService chatService;
 
-    public GoController(GoService service, GoDriverService driverService, GoChatService chatService) {
+    public GoController(GoService service, GoDriverService driverService) {
         this.service = service;
         this.driverService = driverService;
-        this.chatService = chatService;
     }
 
     // customer
@@ -71,19 +66,6 @@ public class GoController {
     public OrderResponse rate(Authentication authentication, @PathVariable Long id,
                               @Valid @RequestBody RatingRequest request) {
         return service.rate(authentication, id, request.rating());
-    }
-
-    @GetMapping("/go/orders/{id}/messages")
-    @PreAuthorize("hasRole('CUSTOMER')")
-    public List<MessageResponse> customerMessages(Authentication authentication, @PathVariable Long id) {
-        return chatService.customerMessages(authentication, id);
-    }
-
-    @PostMapping("/go/orders/{id}/messages")
-    @PreAuthorize("hasRole('CUSTOMER')")
-    public ResponseEntity<MessageResponse> customerSend(Authentication authentication, @PathVariable Long id,
-                                                         @Valid @RequestBody SendMessageRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(chatService.customerSend(authentication, id, request));
     }
 
     // driver
@@ -150,19 +132,6 @@ public class GoController {
     public OrderResponse deliver(Authentication authentication, @PathVariable Long id,
                                  @Valid @RequestBody DeliverRequest request) {
         return driverService.deliver(authentication, id, request.code());
-    }
-
-    @GetMapping("/go/driver/jobs/{id}/messages")
-    @PreAuthorize("hasRole('DRIVER')")
-    public List<MessageResponse> driverMessages(Authentication authentication, @PathVariable Long id) {
-        return chatService.driverMessages(authentication, id);
-    }
-
-    @PostMapping("/go/driver/jobs/{id}/messages")
-    @PreAuthorize("hasRole('DRIVER')")
-    public ResponseEntity<MessageResponse> driverSend(Authentication authentication, @PathVariable Long id,
-                                                       @Valid @RequestBody SendMessageRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(chatService.driverSend(authentication, id, request));
     }
 
     // super admin
