@@ -242,6 +242,54 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
     }
 
     @Test
+    void multiStopQuoteAndOrderPreserveOrderedStops() throws Exception {
+        CustomerAccount customer = customer();
+        String route = """
+                {"pickupLat":18.5204,"pickupLng":73.8567,
+                 "stops":[
+                   {"address":"Stop One","latitude":18.5250,"longitude":73.8500},
+                   {"address":"Stop Two","latitude":18.5300,"longitude":73.8450}],
+                 "dropLat":18.5350,"dropLng":73.8400}
+                """;
+        JsonNode quote = body(send(customer.token(), post("/api/v1/go/quote"), route)
+                .andExpect(status().isOk()));
+        assertTrue(quote.get(0).get("distanceKm").decimalValue().signum() > 0);
+
+        String order = """
+                {"vehicleType":"BIKE","pickupAddress":"Pickup","pickupLat":18.5204,"pickupLng":73.8567,
+                 "stops":[
+                   {"address":"Stop One","latitude":18.5250,"longitude":73.8500},
+                   {"address":"Stop Two","latitude":18.5300,"longitude":73.8450}],
+                 "dropAddress":"Drop","dropLat":18.5350,"dropLng":73.8400,
+                 "receiverName":"Ria Receiver","receiverPhone":"+919812345678"}
+                """;
+        JsonNode created = body(send(customer.token(), post("/api/v1/go/orders"), order)
+                .andExpect(status().isCreated()));
+        assertEquals(2, created.get("stops").size());
+        assertEquals("Stop One", created.get("stops").get(0).get("address").asText());
+        assertEquals("Stop Two", created.get("stops").get(1).get("address").asText());
+        JsonNode readBack = body(send(customer.token(), get("/api/v1/go/orders/" + created.get("id").asLong()))
+                .andExpect(status().isOk()));
+        assertEquals("Stop One", readBack.get("stops").get(0).get("address").asText());
+        assertEquals("Stop Two", readBack.get("stops").get(1).get("address").asText());
+
+        send(customer.token(), post("/api/v1/go/quote"), """
+                {"pickupLat":18.5204,"pickupLng":73.8567,"dropLat":18.5350,"dropLng":73.8400,
+                 "stops":[{"address":"Bad stop","latitude":91,"longitude":73.85}]}
+                """).andExpect(status().isBadRequest());
+        send(customer.token(), post("/api/v1/go/quote"), """
+                {"pickupLat":18.5204,"pickupLng":73.8567,"dropLat":18.5350,"dropLng":73.8400,
+                 "stops":[
+                   {"address":"1","latitude":18.52,"longitude":73.85},
+                   {"address":"2","latitude":18.52,"longitude":73.85},
+                   {"address":"3","latitude":18.52,"longitude":73.85},
+                   {"address":"4","latitude":18.52,"longitude":73.85},
+                   {"address":"5","latitude":18.52,"longitude":73.85},
+                   {"address":"6","latitude":18.52,"longitude":73.85}]}
+                """).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void ordersAreInvisibleToOtherCustomers() throws Exception {
         CustomerAccount ownerCustomer = customer();
         CustomerAccount stranger = customer();
@@ -777,6 +825,50 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
                 "{\"rating\":5}").andExpect(status().isNotFound());
         send(assigned.token(), post("/api/v1/go/driver/jobs/" + MISSING_ID + "/pickup"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void customerAndAssignedDriverCanChatButOtherAccountsCannot() throws Exception {
+        CustomerAccount customer = customer();
+        CustomerAccount stranger = customer();
+        DriverAccount assigned = driver();
+        DriverAccount otherDriver = driver();
+        long orderId = createOrder(customer).get("id").asLong();
+        String customerMessages = "/api/v1/go/orders/" + orderId + "/messages";
+        String driverMessages = "/api/v1/go/driver/jobs/" + orderId + "/messages";
+
+        send(customer.token(), post(customerMessages), "{\"message\":\"  I am at pickup  \"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.senderType").value("CUSTOMER"))
+                .andExpect(jsonPath("$.message").value("I am at pickup"));
+        send(customer.token(), post(customerMessages), "{\"message\":\"   \"}")
+                .andExpect(status().isBadRequest());
+        send(customer.token(), post(customerMessages), "{\"message\":\"" + "x".repeat(1001) + "\"}")
+                .andExpect(status().isBadRequest());
+        send(stranger.token(), get(customerMessages)).andExpect(status().isNotFound());
+        send(assigned.token(), get(driverMessages)).andExpect(status().isNotFound());
+
+        assign(orderId, assigned.driverId());
+        send(otherDriver.token(), get(driverMessages)).andExpect(status().isNotFound());
+        send(assigned.token(), get(driverMessages))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].senderType").value("CUSTOMER"));
+        send(assigned.token(), post(driverMessages), "{\"message\":\"Driver accepted\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.senderType").value("DRIVER"));
+        send(customer.token(), get(customerMessages))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].message").value("Driver accepted"));
+
+        String code = body(send(customer.token(), get("/api/v1/go/orders/" + orderId))
+                .andExpect(status().isOk())).get("deliveryCode").asText();
+        send(assigned.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        send(assigned.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + code + "\"}").andExpect(status().isOk());
+        send(customer.token(), post(customerMessages), "{\"message\":\"This chat is closed\"}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test
