@@ -189,6 +189,7 @@ public class GoDriverService {
         List<Driver> online = drivers.findAllByGoOnlineTrue();
         Set<Long> busy = policy.busyDriverIds();
         for (GoOrder o : orders.findTop50ByStatusOrderByIdAsc(GoStatus.REQUESTED)) {
+            if (o.getScheduledFor() != null && o.getScheduledFor().isAfter(Instant.now().plusSeconds(30 * 60))) continue;
             if (!policy.boardEligible(driver, o)) continue;
             if (!policy.dispatchTurn(driver, o, online, busy)) continue;
             BigDecimal away = policy.pickupDistanceKm(driver, o);
@@ -213,6 +214,9 @@ public class GoDriverService {
             throw new DataConflictException("Go online before accepting a delivery");
         }
         if (!driver.isActive()) throw new IllegalArgumentException("Your account is not active");
+        if (order.getScheduledFor() != null && order.getScheduledFor().isAfter(Instant.now().plusSeconds(30 * 60))) {
+            throw new IllegalArgumentException("This scheduled order opens 30 minutes before pickup");
+        }
         if (!policy.vehicleMatches(driver, order)) {
             throw new IllegalArgumentException("This order needs a different vehicle");
         }

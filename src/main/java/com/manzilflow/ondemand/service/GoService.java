@@ -42,11 +42,12 @@ public class GoService {
     private final PlatformInsightsService platformAudit;
     private final GoDispatchPolicy policy;
     private final GoPromoService promoService;
+    private final GoSurgeService surgeService;
 
     public GoService(GoOrderRepository orders, GoFareRuleRepository fares,
                      CustomerRepository customers, DriverRepository drivers,
                      GoNotifier notifier, PlatformInsightsService platformAudit,
-                     GoDispatchPolicy policy, GoPromoService promoService) {
+                     GoDispatchPolicy policy, GoPromoService promoService, GoSurgeService surgeService) {
         this.orders = orders;
         this.fares = fares;
         this.customers = customers;
@@ -55,6 +56,7 @@ public class GoService {
         this.platformAudit = platformAudit;
         this.policy = policy;
         this.promoService = promoService;
+        this.surgeService = surgeService;
     }
 
     // ---- customer ----
@@ -63,9 +65,10 @@ public class GoService {
     public List<QuoteLine> quote(QuoteRequest request) {
         BigDecimal km = distance(request.pickupLat(), request.pickupLng(),
                 request.dropLat(), request.dropLng());
+        BigDecimal surge = surgeService.multiplier();
         return fares.findAll().stream()
                 .sorted((a, b) -> a.getBaseFare().compareTo(b.getBaseFare()))
-                .map(rule -> new QuoteLine(rule.getVehicleType(), km, fareFor(rule, km)))
+                .map(rule -> new QuoteLine(rule.getVehicleType(), km, surged(fareFor(rule, km), surge), surge))
                 .toList();
     }
 
@@ -90,7 +93,15 @@ public class GoService {
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
         order.setDistanceKm(km);
-        BigDecimal fare = fareFor(rule, km);
+        BigDecimal fare = surged(fareFor(rule, km), surgeService.multiplier());
+        if (request.scheduledFor() != null) {
+            Instant when = request.scheduledFor();
+            if (when.isBefore(Instant.now().plusSeconds(30 * 60)) || when.isAfter(Instant.now().plusSeconds(7L * 24 * 3600))) {
+                throw new IllegalArgumentException("Schedule between 30 minutes and 7 days from now");
+            }
+            order.setScheduledFor(when);
+            fare = fareFor(rule, km); // scheduled bookings are not surged
+        }
         if (request.promoCode() != null && !request.promoCode().isBlank()) {
             BigDecimal discount = promoService.redeem(request.promoCode(), fare);
             order.setDiscount(discount);
@@ -103,7 +114,7 @@ public class GoService {
         // Alert the drivers who could accept this from the job board right
         // now, so their bucket popup has a trigger instead of relying on
         // them polling the board.
-        notifier.newOrderAvailable(saved, policy.eligibleDriversFor(saved));
+        if (saved.getScheduledFor() == null) notifier.newOrderAvailable(saved, policy.eligibleDriversFor(saved));
         return forCustomer(saved);
     }
 
@@ -297,6 +308,10 @@ public class GoService {
     private BigDecimal distance(BigDecimal pLat, BigDecimal pLng, BigDecimal dLat, BigDecimal dLng) {
         return GoPricing.roadDistanceKm(pLat.doubleValue(), pLng.doubleValue(),
                 dLat.doubleValue(), dLng.doubleValue());
+    }
+
+    private BigDecimal surged(BigDecimal fare, BigDecimal multiplier) {
+        return multiplier.compareTo(BigDecimal.ONE) == 0 ? fare : fare.multiply(multiplier).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private BigDecimal fareFor(GoFareRule rule, BigDecimal km) {

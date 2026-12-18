@@ -25,7 +25,7 @@ public final class GoDtos {
             @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal dropLat,
             @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal dropLng) {}
 
-    public record QuoteLine(String vehicleType, BigDecimal distanceKm, BigDecimal fare) {}
+    public record QuoteLine(String vehicleType, BigDecimal distanceKm, BigDecimal fare, BigDecimal surge) {}
 
     public record CreateOrderRequest(
             @NotBlank @Size(max = 20) String vehicleType,
@@ -38,7 +38,8 @@ public final class GoDtos {
             @Size(max = 300) String itemDescription,
             @NotBlank @Size(max = 100) String receiverName,
             @NotBlank @Size(max = 20) String receiverPhone,
-            @Size(max = 30) String promoCode) {}
+            @Size(max = 30) String promoCode,
+            Instant scheduledFor) {}
 
     public record CancelRequest(@Size(max = 200) String reason) {}
 
@@ -94,13 +95,14 @@ public final class GoDtos {
             BigDecimal driverLat, BigDecimal driverLng, Instant driverLocationAt,
             Instant createdAt, Instant assignedAt, Instant pickedUpAt, Instant deliveredAt,
             String cancelReason, Integer rating,
-            String vehicleNumber, Double driverRating, Integer driverRatingCount, Integer customerRating) {
+            String vehicleNumber, Double driverRating, Integer driverRatingCount, Integer customerRating,
+            Instant scheduledFor, BigDecimal discount) {
 
         public OrderResponse withDriverRating(Double average, int count) {
             return new OrderResponse(id, status, vehicleType, pickupAddress, pickupLat, pickupLng, dropAddress, dropLat, dropLng,
                     itemDescription, receiverName, receiverPhone, distanceKm, fare, paymentMode, deliveryCode, customerPhone,
                     driverId, driverName, driverPhone, driverLat, driverLng, driverLocationAt, createdAt, assignedAt, pickedUpAt, deliveredAt,
-                    cancelReason, rating, vehicleNumber, average, count, customerRating);
+                    cancelReason, rating, vehicleNumber, average, count, customerRating, scheduledFor, discount);
         }
 
         /** The delivery code is shown only to the customer who owns the order. */
@@ -118,7 +120,8 @@ public final class GoDtos {
                     o.getDriverLat(), o.getDriverLng(), o.getDriverLocationAt(),
                     o.getCreatedAt(), o.getAssignedAt(), o.getPickedUpAt(), o.getDeliveredAt(),
                     o.getCancelReason(), o.getRating(),
-                    d == null ? null : d.getVehicleNumber(), null, null, o.getCustomerRating());
+                    d == null ? null : d.getVehicleNumber(), null, null, o.getCustomerRating(),
+                    o.getScheduledFor(), o.getDiscount());
         }
     }
 
