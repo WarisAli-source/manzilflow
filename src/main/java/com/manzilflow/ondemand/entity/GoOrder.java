@@ -2,6 +2,8 @@ package com.manzilflow.ondemand.entity;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.manzilflow.common.entity.BaseEntity;
 import com.manzilflow.customer.entity.Customer;
@@ -27,6 +29,10 @@ public class GoOrder extends BaseEntity {
     @Column(name = "drop_address", nullable = false, length = 300) private String dropAddress;
     @Column(name = "drop_lat", nullable = false) private BigDecimal dropLat;
     @Column(name = "drop_lng", nullable = false) private BigDecimal dropLng;
+    @ElementCollection
+    @CollectionTable(name = "go_order_stops", joinColumns = @JoinColumn(name = "order_id"))
+    @OrderColumn(name = "stop_order")
+    private List<GoStop> stops = new ArrayList<>();
     @Column(name = "item_description", length = 300) private String itemDescription;
     @Column(name = "receiver_name", nullable = false, length = 100) private String receiverName;
     @Column(name = "receiver_phone", nullable = false, length = 20) private String receiverPhone;

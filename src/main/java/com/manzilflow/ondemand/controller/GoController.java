@@ -1,6 +1,9 @@
 package com.manzilflow.ondemand.controller;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import com.manzilflow.ondemand.dto.GoDtos.*;
 import com.manzilflow.ondemand.service.GoDriverService;
@@ -139,6 +142,16 @@ public class GoController {
         return service.allOrders();
     }
 
+    @GetMapping("/platform/go/orders/page")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public Page<OrderResponse> allOrdersPage(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return service.allOrders(PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id")));
+    }
+
     @GetMapping("/platform/go/drivers")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public List<DriverOption> drivers() {
@@ -169,6 +182,16 @@ public class GoController {
     public FareResponse updateFare(@PathVariable String vehicleType,
                                    @Valid @RequestBody FareRequest request) {
         return service.updateFare(vehicleType, request);
+    }
+
+    @GetMapping("/go/driver/trips")
+    @PreAuthorize("hasRole('DRIVER')")
+    public Page<OrderResponse> trips(Authentication authentication,
+                                     @RequestParam(defaultValue = "0") int page,
+                                     @RequestParam(defaultValue = "20") int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return driverService.trips(authentication, PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id")));
     }
 
     @GetMapping("/go/driver/earnings")

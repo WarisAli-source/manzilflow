@@ -24,6 +24,8 @@ import com.manzilflow.ondemand.repository.GoFareRuleRepository;
 import com.manzilflow.ondemand.repository.GoOrderRepository;
 import com.manzilflow.platform.service.PlatformInsightsService;
 import com.manzilflow.user.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -125,6 +127,13 @@ public class GoDriverService {
         }
         order.setCustomerRating(rating);
         return OrderResponse.from(order, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> trips(Authentication authentication, Pageable pageable) {
+        Driver driver = currentDriver(authentication);
+        return orders.findByDriverAndStatusOrderByIdDesc(driver, GoStatus.DELIVERED, pageable)
+                .map(order -> OrderResponse.from(order, false));
     }
 
     @Transactional(readOnly = true)

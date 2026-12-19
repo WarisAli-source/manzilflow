@@ -9,6 +9,8 @@ import com.manzilflow.driver.entity.Driver;
 import com.manzilflow.ondemand.entity.GoOrder;
 import com.manzilflow.ondemand.entity.GoStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -19,8 +21,13 @@ public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
     List<GoOrder> findAllByCustomerOrderByIdDesc(Customer customer);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByOrderByIdDesc();
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
+    Page<GoOrder> findAllByOrderByIdDesc(Pageable pageable);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByDriverOrderByIdDesc(Driver driver);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
+    Page<GoOrder> findByDriverAndStatusOrderByIdDesc(Driver driver, GoStatus status, Pageable pageable);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByDriverAndStatusInOrderByIdDesc(Driver driver, Collection<GoStatus> statuses);
 

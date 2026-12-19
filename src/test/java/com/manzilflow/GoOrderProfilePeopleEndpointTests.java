@@ -124,6 +124,8 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
         send(null, get("/api/v1/go/me")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/go/driver/jobs")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/go/driver/earnings")).andExpect(status().isUnauthorized());
+        send(null, get("/api/v1/go/orders/1/messages")).andExpect(status().isUnauthorized());
+        send(null, post("/api/v1/go/driver/jobs/1/messages"), "{\"message\":\"hello\"}").andExpect(status().isUnauthorized());
         send(null, get("/api/v1/platform/go/orders")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/platform/go/drivers")).andExpect(status().isUnauthorized());
         send(null, get("/api/v1/platform/go/fares")).andExpect(status().isUnauthorized());
@@ -140,6 +142,7 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
         // A customer cannot use driver or platform routes.
         send(customer.token(), get("/api/v1/go/driver/jobs")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/go/driver/earnings")).andExpect(status().isForbidden());
+        send(customer.token(), get("/api/v1/go/driver/jobs/1/messages")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/platform/go/orders")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/platform/go/fares")).andExpect(status().isForbidden());
         send(customer.token(), get("/api/v1/platform/go/customers")).andExpect(status().isForbidden());
@@ -147,6 +150,7 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
         // A driver cannot use customer or platform routes.
         send(driver.token(), post("/api/v1/go/quote"), quoteBody()).andExpect(status().isForbidden());
         send(driver.token(), get("/api/v1/go/orders")).andExpect(status().isForbidden());
+        send(driver.token(), get("/api/v1/go/orders/1/messages")).andExpect(status().isForbidden());
         send(driver.token(), get("/api/v1/go/me")).andExpect(status().isForbidden());
         send(driver.token(), get("/api/v1/platform/go/orders")).andExpect(status().isForbidden());
 
@@ -239,6 +243,54 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
                 .andExpect(jsonPath("$.status").value("REQUESTED"));
         send(customer.token(), get("/api/v1/go/orders/" + MISSING_ID))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void multiStopQuoteAndOrderPreserveOrderedStops() throws Exception {
+        CustomerAccount customer = customer();
+        String route = """
+                {"pickupLat":18.5204,"pickupLng":73.8567,
+                 "stops":[
+                   {"address":"Stop One","latitude":18.5250,"longitude":73.8500},
+                   {"address":"Stop Two","latitude":18.5300,"longitude":73.8450}],
+                 "dropLat":18.5350,"dropLng":73.8400}
+                """;
+        JsonNode quote = body(send(customer.token(), post("/api/v1/go/quote"), route)
+                .andExpect(status().isOk()));
+        assertTrue(quote.get(0).get("distanceKm").decimalValue().signum() > 0);
+
+        String order = """
+                {"vehicleType":"BIKE","pickupAddress":"Pickup","pickupLat":18.5204,"pickupLng":73.8567,
+                 "stops":[
+                   {"address":"Stop One","latitude":18.5250,"longitude":73.8500},
+                   {"address":"Stop Two","latitude":18.5300,"longitude":73.8450}],
+                 "dropAddress":"Drop","dropLat":18.5350,"dropLng":73.8400,
+                 "receiverName":"Ria Receiver","receiverPhone":"+919812345678"}
+                """;
+        JsonNode created = body(send(customer.token(), post("/api/v1/go/orders"), order)
+                .andExpect(status().isCreated()));
+        assertEquals(2, created.get("stops").size());
+        assertEquals("Stop One", created.get("stops").get(0).get("address").asText());
+        assertEquals("Stop Two", created.get("stops").get(1).get("address").asText());
+        JsonNode readBack = body(send(customer.token(), get("/api/v1/go/orders/" + created.get("id").asLong()))
+                .andExpect(status().isOk()));
+        assertEquals("Stop One", readBack.get("stops").get(0).get("address").asText());
+        assertEquals("Stop Two", readBack.get("stops").get(1).get("address").asText());
+
+        send(customer.token(), post("/api/v1/go/quote"), """
+                {"pickupLat":18.5204,"pickupLng":73.8567,"dropLat":18.5350,"dropLng":73.8400,
+                 "stops":[{"address":"Bad stop","latitude":91,"longitude":73.85}]}
+                """).andExpect(status().isBadRequest());
+        send(customer.token(), post("/api/v1/go/quote"), """
+                {"pickupLat":18.5204,"pickupLng":73.8567,"dropLat":18.5350,"dropLng":73.8400,
+                 "stops":[
+                   {"address":"1","latitude":18.52,"longitude":73.85},
+                   {"address":"2","latitude":18.52,"longitude":73.85},
+                   {"address":"3","latitude":18.52,"longitude":73.85},
+                   {"address":"4","latitude":18.52,"longitude":73.85},
+                   {"address":"5","latitude":18.52,"longitude":73.85},
+                   {"address":"6","latitude":18.52,"longitude":73.85}]}
+                """).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -780,6 +832,50 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
     }
 
     @Test
+    void customerAndAssignedDriverCanChatButOtherAccountsCannot() throws Exception {
+        CustomerAccount customer = customer();
+        CustomerAccount stranger = customer();
+        DriverAccount assigned = driver();
+        DriverAccount otherDriver = driver();
+        long orderId = createOrder(customer).get("id").asLong();
+        String customerMessages = "/api/v1/go/orders/" + orderId + "/messages";
+        String driverMessages = "/api/v1/go/driver/jobs/" + orderId + "/messages";
+
+        send(customer.token(), post(customerMessages), "{\"message\":\"  I am at pickup  \"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.senderType").value("CUSTOMER"))
+                .andExpect(jsonPath("$.message").value("I am at pickup"));
+        send(customer.token(), post(customerMessages), "{\"message\":\"   \"}")
+                .andExpect(status().isBadRequest());
+        send(customer.token(), post(customerMessages), "{\"message\":\"" + "x".repeat(1001) + "\"}")
+                .andExpect(status().isBadRequest());
+        send(stranger.token(), get(customerMessages)).andExpect(status().isNotFound());
+        send(assigned.token(), get(driverMessages)).andExpect(status().isNotFound());
+
+        assign(orderId, assigned.driverId());
+        send(otherDriver.token(), get(driverMessages)).andExpect(status().isNotFound());
+        send(assigned.token(), get(driverMessages))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].senderType").value("CUSTOMER"));
+        send(assigned.token(), post(driverMessages), "{\"message\":\"Driver accepted\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.senderType").value("DRIVER"));
+        send(customer.token(), get(customerMessages))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[1].message").value("Driver accepted"));
+
+        String code = body(send(customer.token(), get("/api/v1/go/orders/" + orderId))
+                .andExpect(status().isOk())).get("deliveryCode").asText();
+        send(assigned.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        send(assigned.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + code + "\"}").andExpect(status().isOk());
+        send(customer.token(), post(customerMessages), "{\"message\":\"This chat is closed\"}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void deliverLocksOutAfterFiveWrongCodes() throws Exception {
         CustomerAccount customer = customer();
         DriverAccount driver = driver();
@@ -838,6 +934,53 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
                 get("/api/v1/go/orders/" + delivered.orderId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rating").value(5));
+    }
+
+    @Test
+    void platformOrdersAndDriverTripsReturnPageMetadata() throws Exception {
+        CustomerAccount customer = customer();
+        createOrder(customer);
+        createOrder(customer);
+        JsonNode platformPage = body(send(owner(), get("/api/v1/platform/go/orders/page?page=0&size=1"))
+                .andExpect(status().isOk()));
+        assertEquals(1, platformPage.get("content").size());
+        assertTrue(platformPage.get("totalElements").asLong() >= 2);
+        assertTrue(platformPage.get("totalPages").asInt() >= 2);
+        assertEquals(0, platformPage.get("number").asInt());
+        assertEquals(1, platformPage.get("size").asInt());
+
+        DriverAccount driver = driver();
+        JsonNode created = createOrder(customer);
+        long orderId = created.get("id").asLong();
+        assign(orderId, driver.driverId());
+        send(driver.token(), post("/api/v1/go/driver/jobs/" + orderId + "/pickup"))
+                .andExpect(status().isOk());
+        send(driver.token(), post("/api/v1/go/driver/jobs/" + orderId + "/deliver"),
+                "{\"code\":\"" + created.get("deliveryCode").asText() + "\"}")
+                .andExpect(status().isOk());
+        JsonNode trips = body(send(driver.token(), get("/api/v1/go/driver/trips?page=0&size=1"))
+                .andExpect(status().isOk()));
+        assertEquals(1, trips.get("content").size());
+        assertEquals(orderId, trips.get("content").get(0).get("id").asLong());
+        assertEquals(1, trips.get("totalElements").asLong());
+        assertEquals(1, trips.get("size").asInt());
+    }
+
+    @Test
+    void pageSizeIsClampedAndChatIsClosedAfterCancel() throws Exception {
+        CustomerAccount customer = customer();
+        long orderId = createOrder(customer).get("id").asLong();
+        JsonNode big = body(send(owner(), get("/api/v1/platform/go/orders/page?page=0&size=100000"))
+                .andExpect(status().isOk()));
+        assertTrue(big.get("size").asInt() <= 100);
+        JsonNode neg = body(send(owner(), get("/api/v1/platform/go/orders/page?page=-3&size=0"))
+                .andExpect(status().isOk()));
+        assertEquals(0, neg.get("number").asInt());
+        assertTrue(neg.get("size").asInt() >= 1);
+
+        send(customer.token(), post("/api/v1/go/orders/" + orderId + "/cancel")).andExpect(status().isOk());
+        send(customer.token(), post("/api/v1/go/orders/" + orderId + "/messages"), "{\"message\":\"hi\"}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test

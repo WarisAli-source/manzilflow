@@ -787,3 +787,30 @@ console is at `/platform` in the frontend.
 - `PATCH /api/v1/returns/{id}/driver-status` (super admin company session only)
 
 Flyway migration V25 adds `users.platform_managed`.
+
+
+## Go multi-stop bookings, chat and pagination
+
+Go quote and booking requests accept an optional `stops` array with up to five ordered
+intermediate locations. Each stop is `{address, latitude, longitude}`. Fare distance
+is calculated across pickup → each stop → drop, and order responses include the
+ordered `stops` array. Flyway V46 creates `go_order_stops`; existing bookings
+remain valid with no stops.
+
+Customer/driver order chat is available while an order is active:
+
+- Customer: `GET|POST /api/v1/go/orders/{id}/messages`
+- Assigned driver: `GET|POST /api/v1/go/driver/jobs/{id}/messages`
+- POST body: `{ "message": "..." }` (1–1000 characters)
+- Responses include sender type/name, message text and creation timestamp.
+- Access is scoped to the customer who owns the order or the driver currently
+  assigned to it. Chat closes when the order is delivered or cancelled.
+- Flyway V45 creates `go_chat_messages`.
+
+Pagination:
+
+- Platform Go orders: `GET /api/v1/platform/go/orders/page?page=0&size=20`
+- Driver trip history: `GET /api/v1/go/driver/trips?page=0&size=20`
+
+Both return Spring Data `Page` payloads with `content`, `totalElements`,
+`totalPages`, `number`, and `size`. Page sizes are clamped to 1–100.

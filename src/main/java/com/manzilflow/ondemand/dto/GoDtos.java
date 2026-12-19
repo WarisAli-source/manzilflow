@@ -2,6 +2,7 @@ package com.manzilflow.ondemand.dto;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import com.manzilflow.driver.entity.Driver;
 import com.manzilflow.ondemand.entity.GoFareRule;
@@ -14,6 +15,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
 
 public final class GoDtos {
 
@@ -23,7 +25,13 @@ public final class GoDtos {
             @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal pickupLat,
             @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal pickupLng,
             @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal dropLat,
-            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal dropLng) {}
+            @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal dropLng,
+            @Size(max = 5) List<@Valid StopRequest> stops) {}
+
+    public record StopRequest(@NotBlank @Size(max = 300) String address,
+                              @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude,
+                              @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude) {}
+    public record StopResponse(String address, BigDecimal latitude, BigDecimal longitude) {}
 
     public record QuoteLine(String vehicleType, BigDecimal distanceKm, BigDecimal fare, BigDecimal surge) {}
 
@@ -39,7 +47,8 @@ public final class GoDtos {
             @NotBlank @Size(max = 100) String receiverName,
             @NotBlank @Size(max = 20) String receiverPhone,
             @Size(max = 30) String promoCode,
-            Instant scheduledFor) {}
+            Instant scheduledFor,
+            @Size(max = 5) List<@Valid StopRequest> stops) {}
 
     public record CancelRequest(@Size(max = 200) String reason) {}
 
@@ -75,12 +84,13 @@ public final class GoDtos {
      * for company drivers who have not set one).
      */
     public record DriverOption(Long id, String name, String phoneNumber, String company,
-                               boolean online, boolean busy, String vehicleType) {
+                               boolean online, boolean busy, String vehicleType,
+                               BigDecimal latitude, BigDecimal longitude, Instant locationAt) {
         public static DriverOption from(Driver driver, boolean busy) {
             return new DriverOption(driver.getId(),
                     driver.getFirstName() + " " + driver.getLastName(), driver.getPhoneNumber(),
                     driver.getCompany().getName(), driver.isGoOnline(), busy,
-                    driver.getGoVehicleType());
+                    driver.getGoVehicleType(), driver.getGoLat(), driver.getGoLng(), driver.getGoLocationAt());
         }
     }
 
@@ -88,6 +98,7 @@ public final class GoDtos {
             Long id, GoStatus status, String vehicleType,
             String pickupAddress, BigDecimal pickupLat, BigDecimal pickupLng,
             String dropAddress, BigDecimal dropLat, BigDecimal dropLng,
+            List<StopResponse> stops,
             String itemDescription, String receiverName, String receiverPhone,
             BigDecimal distanceKm, BigDecimal fare, String paymentMode,
             String deliveryCode, String customerPhone,
@@ -100,7 +111,7 @@ public final class GoDtos {
 
         public OrderResponse withDriverRating(Double average, int count) {
             return new OrderResponse(id, status, vehicleType, pickupAddress, pickupLat, pickupLng, dropAddress, dropLat, dropLng,
-                    itemDescription, receiverName, receiverPhone, distanceKm, fare, paymentMode, deliveryCode, customerPhone,
+                    stops, itemDescription, receiverName, receiverPhone, distanceKm, fare, paymentMode, deliveryCode, customerPhone,
                     driverId, driverName, driverPhone, driverLat, driverLng, driverLocationAt, createdAt, assignedAt, pickedUpAt, deliveredAt,
                     cancelReason, rating, vehicleNumber, average, count, customerRating, scheduledFor, discount);
         }
@@ -111,6 +122,7 @@ public final class GoDtos {
             return new OrderResponse(o.getId(), o.getStatus(), o.getVehicleType(),
                     o.getPickupAddress(), o.getPickupLat(), o.getPickupLng(),
                     o.getDropAddress(), o.getDropLat(), o.getDropLng(),
+                    o.getStops().stream().map(stop -> new StopResponse(stop.getAddress(), stop.getLatitude(), stop.getLongitude())).toList(),
                     o.getItemDescription(), o.getReceiverName(), o.getReceiverPhone(),
                     o.getDistanceKm(), o.getFare(), o.getPaymentMode(),
                     includeCode ? o.getDeliveryCode() : null, o.getCustomer().getPhoneNumber(),
