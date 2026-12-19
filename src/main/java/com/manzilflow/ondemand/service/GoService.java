@@ -181,7 +181,7 @@ public class GoService {
     @Transactional(readOnly = true)
     public Page<OrderResponse> allOrders(String search, Pageable pageable) {
         String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
-        if (term.isEmpty()) return allOrders(pageable);
+        if (term.isEmpty()) return orders.findAll(pageable).map(o -> OrderResponse.from(o, false));
         org.springframework.data.jpa.domain.Specification<GoOrder> spec = (root, query, cb) -> {
             String like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
             java.util.List<jakarta.persistence.criteria.Predicate> any = new java.util.ArrayList<>();
