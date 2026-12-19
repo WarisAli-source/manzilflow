@@ -967,6 +967,23 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
     }
 
     @Test
+    void pageSizeIsClampedAndChatIsClosedAfterCancel() throws Exception {
+        CustomerAccount customer = customer();
+        long orderId = createOrder(customer).get("id").asLong();
+        JsonNode big = body(send(owner(), get("/api/v1/platform/go/orders/page?page=0&size=100000"))
+                .andExpect(status().isOk()));
+        assertTrue(big.get("size").asInt() <= 100);
+        JsonNode neg = body(send(owner(), get("/api/v1/platform/go/orders/page?page=-3&size=0"))
+                .andExpect(status().isOk()));
+        assertEquals(0, neg.get("number").asInt());
+        assertTrue(neg.get("size").asInt() >= 1);
+
+        send(customer.token(), post("/api/v1/go/orders/" + orderId + "/cancel")).andExpect(status().isOk());
+        send(customer.token(), post("/api/v1/go/orders/" + orderId + "/messages"), "{\"message\":\"hi\"}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void driverRateCustomerAndEarnings() throws Exception {
         // A driver with no deliveries sees zeroes, not an error.
         DriverAccount idle = driver();

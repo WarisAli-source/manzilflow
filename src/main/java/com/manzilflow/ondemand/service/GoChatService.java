@@ -24,8 +24,9 @@ public class GoChatService {
     private final GoChatMessageRepository messages;
     private final CustomerRepository customers;
     private final UserRepository users;
-    public GoChatService(GoOrderRepository orders, GoChatMessageRepository messages, CustomerRepository customers, UserRepository users) {
-        this.orders = orders; this.messages = messages; this.customers = customers; this.users = users;
+    private final GoEventHub events;
+    public GoChatService(GoOrderRepository orders, GoChatMessageRepository messages, CustomerRepository customers, UserRepository users, GoEventHub events) {
+        this.orders = orders; this.messages = messages; this.customers = customers; this.users = users; this.events = events;
     }
     @Transactional(readOnly = true)
     public List<MessageResponse> customerMessages(Authentication auth, Long id) {
@@ -67,7 +68,9 @@ public class GoChatService {
         String body = request.message().trim();
         if (body.isEmpty()) throw new IllegalArgumentException("Message cannot be empty");
         GoChatMessage m = new GoChatMessage(); m.setOrder(o); m.setSenderType(type); m.setSenderId(senderId); m.setSenderName(name); m.setMessage(body);
-        return response(messages.save(m));
+        MessageResponse saved = response(messages.save(m));
+        events.changed();
+        return saved;
     }
     private MessageResponse response(GoChatMessage m) {
         return new MessageResponse(m.getId(), m.getSenderType(), m.getSenderId(), m.getSenderName(), m.getMessage(), m.getCreatedAt());
