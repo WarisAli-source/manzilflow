@@ -16,7 +16,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface GoOrderRepository extends JpaRepository<GoOrder, Long> {
+public interface GoOrderRepository extends JpaRepository<GoOrder, Long>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<GoOrder> {
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})
     List<GoOrder> findAllByCustomerOrderByIdDesc(Customer customer);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"customer", "driver"})

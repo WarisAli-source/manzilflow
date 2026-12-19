@@ -146,10 +146,12 @@ public class GoController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Page<OrderResponse> allOrdersPage(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String sort) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 100));
-        return service.allOrders(PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id")));
+        return service.allOrders(q, PageRequest.of(safePage, safeSize, orderSort(sort)));
     }
 
     @GetMapping("/platform/go/drivers")
@@ -205,5 +207,18 @@ public class GoController {
     public OrderResponse rateCustomer(Authentication authentication, @PathVariable Long id,
                                       @Valid @RequestBody RatingRequest request) {
         return driverService.rateCustomer(authentication, id, request.rating());
+    }
+
+    private static final java.util.Set<String> SORTABLE_ORDER_FIELDS =
+            java.util.Set.of("id", "status", "vehicleType", "pickupAddress", "dropAddress", "distanceKm", "fare");
+
+    /** Accepts "field,asc|desc" for a whitelisted field; anything else falls back to newest first. */
+    private static Sort orderSort(String sort) {
+        if (sort == null || sort.isBlank()) return Sort.by(Sort.Direction.DESC, "id");
+        String[] parts = sort.split(",");
+        String field = parts[0].trim();
+        if (!SORTABLE_ORDER_FIELDS.contains(field)) return Sort.by(Sort.Direction.DESC, "id");
+        Sort.Direction direction = parts.length > 1 && "asc".equalsIgnoreCase(parts[1].trim()) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        return Sort.by(direction, field).and(Sort.by(Sort.Direction.DESC, "id"));
     }
 }

@@ -984,6 +984,29 @@ class GoOrderProfilePeopleEndpointTests extends LocalApiTests {
     }
 
     @Test
+    void platformOrdersPageSupportsSearchAndSort() throws Exception {
+        CustomerAccount customer = customer();
+        long first = createOrder(customer).get("id").asLong();
+        long second = createOrder(customer).get("id").asLong();
+        JsonNode byId = body(send(owner(), get("/api/v1/platform/go/orders/page?q=" + second))
+                .andExpect(status().isOk()));
+        boolean found = false;
+        for (JsonNode o : byId.get("content")) if (o.get("id").asLong() == second) found = true;
+        assertTrue(found);
+        JsonNode none = body(send(owner(), get("/api/v1/platform/go/orders/page?q=zz-no-such-order-zz"))
+                .andExpect(status().isOk()));
+        assertEquals(0, none.get("totalElements").asLong());
+        JsonNode wildcard = body(send(owner(), get("/api/v1/platform/go/orders/page?q=%25%25%25"))
+                .andExpect(status().isOk()));
+        assertEquals(0, wildcard.get("totalElements").asLong());
+        JsonNode asc = body(send(owner(), get("/api/v1/platform/go/orders/page?sort=id,asc&size=100"))
+                .andExpect(status().isOk()));
+        assertTrue(asc.get("content").get(0).get("id").asLong() <= first);
+        send(owner(), get("/api/v1/platform/go/orders/page?sort=password,asc")).andExpect(status().isOk());
+        send(customer.token(), get("/api/v1/platform/go/orders/page?q=a")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void driverRateCustomerAndEarnings() throws Exception {
         // A driver with no deliveries sees zeroes, not an error.
         DriverAccount idle = driver();
