@@ -179,6 +179,23 @@ public class GoService {
     }
 
     @Transactional(readOnly = true)
+    public Page<OrderResponse> allOrders(String search, Pageable pageable) {
+        String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        if (term.isEmpty()) return orders.findAll(pageable).map(o -> OrderResponse.from(o, false));
+        org.springframework.data.jpa.domain.Specification<GoOrder> spec = (root, query, cb) -> {
+            String like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            java.util.List<jakarta.persistence.criteria.Predicate> any = new java.util.ArrayList<>();
+            for (String field : new String[] {"pickupAddress", "dropAddress", "receiverName", "receiverPhone", "vehicleType"}) {
+                any.add(cb.like(cb.lower(root.<String>get(field)), like, '\\'));
+            }
+            any.add(cb.like(cb.lower(root.get("status").as(String.class)), like, '\\'));
+            if (term.matches("\\d{1,18}")) any.add(cb.equal(root.get("id"), Long.parseLong(term)));
+            return cb.or(any.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+        return orders.findAll(spec, pageable).map(o -> OrderResponse.from(o, false));
+    }
+
+    @Transactional(readOnly = true)
     public List<DriverOption> availableDrivers() {
         Set<Long> busy = policy.busyDriverIds();
         return drivers.findAll().stream()
